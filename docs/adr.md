@@ -34,29 +34,34 @@ throttling and event-loop load; `performance.now()` alone can't align onset with
 an actual painted frame.
 
 **Decision.**
-- `createTimer` records the **start timestamps of VSync frames**
-  (`TimerRecords`); a scene's show-duration is derived from those records, not
-  from a stopwatch (`d7a6c6a feat(core): real duration`).
+- `createTimer` captures the **start VSync frame timestamp**; a scene's
+  `show()` resolves `{ start_time, duration }`, where `duration` is the
+  **closing frame's** timestamp minus `start_time` — not a stopwatch
+  (`d7a6c6a feat(core): real duration`). The closing frame is the one whose
+  `should_stop` returned true or whose callback handled a manual `close()`;
+  it is excluded from `on_frame` calls.
 - A module-level `currentFrameTime` tracks "inside the render pipeline"
   (set per rAF, cleared by a macrotask after microtasks drain). `close()` uses
   it to stop the timer in the same frame as the triggering event
-  (`queueMicrotask` vs one-shot `rAF`).
+  (`queueMicrotask` vs one-shot `rAF`); it also provides the closing-frame
+  timestamp (hence `duration`) for manual closes and the start time for
+  in-frame starts.
 - If a scene starts *within a frame callback/microtask*, that same frame's
-  timestamp is captured as the scene's frame 0; otherwise the next frame is.
+  timestamp is the start time; otherwise the next frame is.
 - App default duration condition compensates a **half frame** to hit the
   nominal wall-clock duration on average
-  (`time - records[0] >= duration - frame_ms/2`), with `frame_ms` measured
+  (`time - start_time >= duration - frame_ms/2`), with `frame_ms` measured
   once at `createApp` (IQR-outlier-filtered mean).
 
 **Consequences.**
-- `frame_times[0]` is the ground truth for trial-relative RTs; tests assert it
+- `start_time` is the ground truth for trial-relative RTs; tests assert it
   equals an independently captured rAF timestamp.
-- The stopping frame is excluded from records (state changes land *after* the
-  last recorded frame); `close()` from a keydown during a frame records that
-  frame and stops within it.
-- Subtle invariants: timer instances are per-scene and single-flight
-  (`start()` twice without stop is an error); consecutive shows never
-  double-count a frame.
+- `duration` (closing-frame minus `start_time`) is the definition of the
+  real presentation duration; `close()` from a keydown during a frame closes
+  within that frame.
+- Subtle invariants: `options.timer` is the timer function (from
+  `createTimer`), invoked once per `show()` with a fresh independent run;
+  consecutive shows never double-count a frame.
 
 ## ADR-003 — ComponentAdapter: reactivity system as a pluggable adapter
 
@@ -102,8 +107,9 @@ old browsers.
 ## ADR-005 — Build split: Rollup for packages, Bun.build for apps, css() macro
 
 **Context.** Packages must ship as minimal ESM on npm with bundled `.d.ts` and
-tiny browser bundles (10.67 KB is a marketing number); apps are private demos
-that can lean on the server and importmaps.
+tiny browser bundles (≈ 5 KB minified / ≈ 3 KB gzipped — a marketing
+number, not a hard target); apps are private demos that can lean on the
+server and importmaps.
 
 **Decision.**
 - **Packages** → Rollup (+esbuild transform, commonjs, node-resolve) producing

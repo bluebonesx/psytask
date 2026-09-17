@@ -4,22 +4,18 @@ import type { LooseObject } from './types';
 export const ERR = (msg: string) => {
   throw Error(msg);
 };
-export const rAF = requestAnimationFrame;
 export const isArray: ArrayConstructor['isArray'] = (e) => Array.isArray(e);
-export const $Object = Object;
-export const modify = <T extends {}, U>(a: T, b: U) => $Object.assign(a, b);
-export const freeze = <T extends {}>(obj: T) => $Object.freeze(obj);
+export const modify = <T extends {}, U>(a: T, b: U) => Object.assign(a, b);
 export const extend = <T extends {}, U extends object>(
   obj: T,
   proto: U,
 ): T & Omit<U, `_${string}`> =>
-  $Object.setPrototypeOf(
+  Object.setPrototypeOf(
     obj,
-    $Object.setPrototypeOf(proto, $Object.getPrototypeOf(obj)),
+    Object.setPrototypeOf(proto, Object.getPrototypeOf(obj)),
   );
 
-export const doc = document;
-export const mount = <T extends HTMLElement>(child: T, root = doc.body) =>
+export const mount = <T extends HTMLElement>(child: T, root = document.body) =>
   root.appendChild(child);
 export const tags = new Proxy(
   {} as {
@@ -31,7 +27,7 @@ export const tags = new Proxy(
   },
   {
     get: (_, tag) => (props: LooseObject) =>
-      modify(doc.createElement(tag as string), props),
+      modify(document.createElement(tag as string), props),
   },
 );
 export const loadCss = (url: string) =>
@@ -43,14 +39,14 @@ export const loadCss = (url: string) =>
         onload: () => resolve(),
         onerror: () => reject(new Error(`Failed to load CSS: ${url}`)),
       }),
-      doc.head,
+      document.head,
     ),
   );
 
 export const hasOwn = <T extends {}, K extends PropertyKey>(
   obj: T,
   key: K,
-): boolean => $Object.prototype.hasOwnProperty.call(obj, key);
+): boolean => Object.prototype.hasOwnProperty.call(obj, key);
 export const clamp = (value: number, min: number, max: number) =>
   value < min ? min : value > max ? max : value;
 export const isObject = (value: unknown) =>
@@ -60,7 +56,7 @@ export const map = <T extends object, U>(
   obj: T,
   fn: <K extends keyof T>(value: T[K], key: K) => U,
 ) =>
-  $Object.entries(obj).reduce(
+  Object.entries(obj).reduce(
     (acc, [key, value]) => ({
       ...acc,
       [key]: fn(value, key as keyof T),
@@ -70,7 +66,7 @@ export const map = <T extends object, U>(
 export const mapValues = <T extends object, U>(
   obj: T,
   fn: <K extends keyof T>(value: T[K], key: K) => U,
-) => $Object.entries(obj).map(([key, value]) => fn(value, key as keyof T));
+) => Object.entries(obj).map(([key, value]) => fn(value, key as keyof T));
 
 export const error_normalize = (err: unknown): Error =>
   err instanceof Error ? err : Error('' + err);

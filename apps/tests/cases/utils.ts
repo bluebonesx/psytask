@@ -5,7 +5,7 @@ import {
   Scene,
   type SceneOptions,
 } from '@psytask/core';
-import { doc, ERR, isObject, modify, mount, rAF } from 'shared/utils';
+import { ERR, isObject, modify, mount } from 'shared/utils';
 import van from 'vanjs-core';
 
 type Action = () => unknown;
@@ -24,7 +24,8 @@ export const $ = ((root: HTMLElement, selector: string) =>
   <T extends HTMLElement>(root: HTMLElement, selector: string): T;
 };
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export const nextFrame = () => new Promise<DOMHighResTimeStamp>((r) => rAF(r));
+export const nextFrame = () =>
+  new Promise<DOMHighResTimeStamp>(requestAnimationFrame);
 export const DefaultScene = <T extends MaybeGenericComponent>(
   ...[comp, options]: ConstructorParameters<typeof Scene<T>> extends [
     infer L,
@@ -40,7 +41,7 @@ export const DefaultScene = <T extends MaybeGenericComponent>(
     //@ts-expect-error
     defaultProps: {},
     adapter: createComponentAdapter((e) => e),
-    timer: () => createTimer(() => true),
+    timer: createTimer(() => true),
     ...options,
   })
     .on('dispose', () => container.remove())
@@ -168,7 +169,7 @@ export const spy_browserDownload = async (action: Action) => {
     'createObjectURL',
     () => 'javascript:console.log("mock blob url")',
   );
-  using mountParams = spy_functionCall(doc.body, 'appendChild', (e) => e);
+  using mountParams = spy_functionCall(document.body, 'appendChild', (e) => e);
   await action();
 
   if (createParams.length + mountParams.length === 0) return null;
@@ -196,11 +197,14 @@ export const mock_event = <
   type: K | Event,
 ) => target.dispatchEvent(typeof type === 'string' ? new Event(type) : type);
 export const mock_leaveAndBack = async (delay = 1e2) => {
-  Object.defineProperty(doc, 'hidden', { configurable: true, get: () => true });
-  mock_event(doc, 'visibilitychange');
+  Object.defineProperty(document, 'hidden', {
+    configurable: true,
+    get: () => true,
+  });
+  mock_event(document, 'visibilitychange');
 
   //@ts-expect-error remove hidden property from document
-  delete doc.hidden;
+  delete document.hidden;
   await sleep(delay);
 };
 export const mock_changeDPR = () => {

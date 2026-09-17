@@ -121,7 +121,7 @@ await simpleText.config({ duration: 1e3 }).show({ content: '+' });
 // show stimuli and collect responses
 for (let i = 0; i < letters.length; i++) {
   const curr = letters[i];
-  const { frame_times, has_response, response_time } = await stimulus.show({
+  const { start_time, has_response, response_time } = await stimulus.show({
     letter: curr,
   });
   const prev = i >= opts.back_num ? letters[i - opts.back_num] : null;
@@ -132,7 +132,7 @@ for (let i = 0; i < letters.length; i++) {
     is_back,
     has_response,
     correct: is_back ? has_response : !has_response,
-    rt: response_time - /** @type {number} */ (frame_times[0]), // if no response, rt = NaN
+    rt: response_time - start_time, // if no response, rt = NaN
   });
 }
 

@@ -151,13 +151,12 @@ using dc = app.collector('data.csv');
 
 for (const text of ['A', 'B', 'C']) {
   const data = await scene.show({ text });
-
-  // `frame_times` is recorded internally
-  const start_time = /** @type {number} */ (data.frame_times[0]);
+  const { start_time, duration } = data; // internal records
 
   // add a row
   dc.add({
     text,
+    real_duration: duration,
     response: data.response_key,
     rt: data.response_time - start_time,
     correct: data.response_key === 'f',

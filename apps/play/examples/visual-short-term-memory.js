@@ -199,7 +199,7 @@ for (const box_num of staircase) {
   await simpleText.config({ duration: 1e3 }).show();
   await boxes.config({ duration: 5e2 }).show({ params: params_1 });
   await simpleText.config({ duration: opts.interval_ms }).show();
-  const { frame_times, response, response_time } = await boxes.show({
+  const { start_time, response, response_time } = await boxes.show({
     params: params_2,
     target_index,
   });
@@ -212,7 +212,7 @@ for (const box_num of staircase) {
     should_change_color,
     response,
     correct,
-    rt: response_time - /** @type {number} */ (frame_times[0]),
+    rt: response_time - start_time,
   });
 }
 

@@ -1,6 +1,5 @@
 import {
   type MaybeGenericComponent,
-  type Timer,
   EventEmitter,
   Scene,
   createComponentAdapter,
@@ -10,7 +9,7 @@ import {
 } from '@psytask/core';
 import { on } from 'psytask';
 import type { Equal, LooseObject } from 'shared/types';
-import { map, rAF } from 'shared/utils';
+import { map } from 'shared/utils';
 import van from 'vanjs-core';
 import { reactive } from 'vanjs-ext';
 import {
@@ -89,98 +88,18 @@ export const _Scene = {
     expect(currentProps.a, 1);
     expect(currentProps.b, undefined);
   },
-  // async 'modify defaultProps'() {
-  //   // array
-  //   await expect_error(async () => {
-  //     const dp = { arr: [1, 2, 3] };
-  //     using _ = DefaultScene((p: typeof dp) => ((p.arr[1] = 5), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   await expect_error(async () => {
-  //     const dp = { arr: [1, 2, 3] };
-  //     using _ = DefaultScene((p: typeof dp) => ((p.arr[4] = 5), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   await expect_error(async () => {
-  //     const dp = { arr: [1, 2, 3] };
-  //     using _ = DefaultScene((p: typeof dp) => (p.arr.splice(0, 1, 5), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   await expect_error(async () => {
-  //     const dp = { arr: [1, 2, 3] };
-  //     using _ = DefaultScene((p: typeof dp) => (p.arr.pop(), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   await expect_error(async () => {
-  //     const dp = { arr: [1, 2, 3] };
-  //     using _ = DefaultScene((p: typeof dp) => (p.arr.push(4), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   await expect_error(async () => {
-  //     const dp = { arr: [1, 2, 3] };
-  //     using _ = DefaultScene((p: typeof dp) => (p.arr.shift(), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   await expect_error(async () => {
-  //     const dp = { arr: [1, 2, 3] };
-  //     using _ = DefaultScene((p: typeof dp) => (p.arr.unshift(0), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   // object
-  //   await expect_error(async () => {
-  //     const dp = { obj: { a: 1, b: 2 } };
-  //     using _ = DefaultScene((p: typeof dp) => ((p.obj.a = 5), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   await expect_error(async () => {
-  //     const dp = { obj: { a: 1, b: 2 } };
-  //     //@ts-expect-error
-  //     using _ = DefaultScene((p: typeof dp) => ((p.obj.c = 5), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   await expect_error(async () => {
-  //     const dp = { obj: { a: 1, b: 2 } };
-  //     //@ts-expect-error
-  //     using _ = DefaultScene((p: typeof dp) => (delete p.obj.a, ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   // nested
-  //   await expect_error(async () => {
-  //     const dp = { nested: { a: [1, 2, 3] } };
-  //     using _ = DefaultScene((p: typeof dp) => ((p.nested.a[1] = 5), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  //   await expect_error(async () => {
-  //     const dp = { nested: { a: { b: 1 } } };
-  //     using _ = DefaultScene((p: typeof dp) => ((p.nested.a.b = 5), ''), {
-  //       defaultProps: dp,
-  //     });
-  //   });
-  // },
   async 'listener - scene hooks'() {
     const counts = { show: 0, close: 0, frame: 0 };
+    let frames = 0;
     using s = DefaultScene(
-      (_: {}) => (
+      (_: {}) => {
         getCurrentScene()
           .on('show', () => counts.show++)
           .on('close', () => counts.close++)
-          .on('frame', () => counts.frame++),
-        ''
-      ),
-      {
-        timer: () => createTimer((_, records) => records.length == 2),
+          .on('frame', () => counts.frame++);
+        return '';
       },
+      { timer: createTimer(() => ++frames > 2) },
     );
     expect(counts, { show: 0, close: 0, frame: 0 }, 1);
 
@@ -189,6 +108,7 @@ export const _Scene = {
     expect(counts.close, 1);
     expect(counts.frame, 2);
 
+    frames = 0;
     counts.frame = 0;
     await s.show();
     expect(counts.show, 2);
@@ -197,7 +117,7 @@ export const _Scene = {
   },
   async 'show - display DOM'() {
     const node = div('world');
-    using s = DefaultScene((p: {}) => node);
+    using s = DefaultScene((_: {}) => node);
     expect(node.isConnected);
     expect(node.textContent, 'world');
     expect(node.getBoundingClientRect().width, 0);
@@ -213,56 +133,72 @@ export const _Scene = {
     expect(node.getBoundingClientRect().width, 0);
   },
   async 'show - multi call'() {
-    const frame_times: number[] = [];
+    const frame_times: DOMHighResTimeStamp[] = [];
+    let n_frames = 0;
     using s = DefaultScene(
-      (p: {}) => (
-        getCurrentScene().on('frame', (time) => frame_times.push(time)),
+      (_: {}) => (
+        getCurrentScene()
+          .on('show', () => (n_frames = 0))
+          .on('frame', (time) => frame_times.push(time)),
         ''
       ),
+      { timer: createTimer(() => ++n_frames > 3) },
     );
     expect(frame_times.length, 0);
     await s.show();
     await s.show();
     await s.show();
+    expect(frame_times.length, 9);
     expect(frame_times.length, new Set(frame_times).size); // no duplicate frames
   },
   async 'close - immediately'() {
+    let n_frames = 0;
+    const timer = createTimer(() => ++n_frames > 3);
     {
+      n_frames = 0;
       await nextFrame();
-      using s = DefaultScene((_: {}) => '');
+      using s = DefaultScene((_: {}) => '', { timer });
       const p = s.show();
       s.close();
       const data = await p;
-      expect(data.frame_times.length, 0);
+      expect(data.duration, 0);
     }
     {
+      n_frames = 0;
       await sleep(1e2);
-      using s = DefaultScene((_: {}) => '');
+      using s = DefaultScene((_: {}) => '', { timer });
       const p = s.show();
       s.close();
       const data = await p;
-      expect(data.frame_times.length, 0);
+      expect(data.duration, 0);
     }
-
     {
+      n_frames = 0;
       await nextFrame();
-      using s = DefaultScene((_: {}) => {
-        const ctx = getCurrentScene();
-        ctx.on('show', () => ctx.close());
-        return '';
-      });
+      using s = DefaultScene(
+        (_: {}) => {
+          const ctx = getCurrentScene();
+          ctx.on('show', () => ctx.close());
+          return '';
+        },
+        { timer },
+      );
       const data = await s.show();
-      expect(data.frame_times.length, 0);
+      expect(data.duration, 0);
     }
     {
+      n_frames = 0;
       await sleep(1e2);
-      using s = DefaultScene((_: {}) => {
-        const ctx = getCurrentScene();
-        ctx.on('show', () => ctx.close());
-        return '';
-      });
+      using s = DefaultScene(
+        (_: {}) => {
+          const ctx = getCurrentScene();
+          ctx.on('show', () => ctx.close());
+          return '';
+        },
+        { timer },
+      );
       const data = await s.show();
-      expect(data.frame_times.length, 0);
+      expect(data.duration, 0);
     }
   },
   async 'close - with DOM listeners'() {
@@ -275,7 +211,7 @@ export const _Scene = {
         );
         return '';
       },
-      { timer: () => createTimer(() => false) },
+      { timer: createTimer(() => false) },
     );
     const p = s.show();
     mock_event(s.root, 'mousedown');
@@ -286,111 +222,74 @@ export const _Scene = {
     await nextFrame();
     await Promise.race([p, Promise.reject('timeout')]);
   },
-  async 'data - frame times'() {
-    await sleep(100);
-    // no frames
-    {
-      let frameCount = 0;
-      using s = DefaultScene((_: {}) => '').on('frame', () => frameCount++);
-
-      const data1 = await s.show();
-      expect(frameCount, 0);
-      expect(data1.frame_times.length, 0);
-
-      const data2 = await s.show(); // one frame
-      expect(frameCount, 1);
-      expect(data2.frame_times.length, 1);
-    }
-
-    // has frames
-    {
-      let frameCount = 0;
-      using s = DefaultScene((_: {}) => '', {
-        timer: () => createTimer((_, records) => records.length > 2),
-      }).on('frame', () => frameCount++);
-
-      const data1 = await s.show();
-      expect(frameCount, 3);
-      expect(data1.frame_times.length, 3);
-      expect(typeof data1.frame_times[0], 'number');
-
-      const data2 = await s.show();
-      expect(frameCount, 6);
-      expect(data2.frame_times.length, 3);
-      expect(typeof data2.frame_times[0], 'number');
-      expect(data1.frame_times[0] !== data2.frame_times[0]);
-    }
-  },
   async 'data - start time'() {
-    using s = DefaultScene((p: {}) => '', {
-      timer: () => createTimer((_, records) => records.length > 2),
+    let start_time: DOMHighResTimeStamp;
+    using s = DefaultScene((_: {}) => '', {
+      timer: createTimer((t) => t - (start_time ??= t) > 100),
     });
     await sleep(100);
 
-    // sole show
+    // sole show: the first frame time is the start time
     {
-      let startTime = NaN;
-      rAF((time) => (startTime = time) && performance.mark('s-' + time));
-      const { frame_times } = await s.show();
-      expect(frame_times[0], startTime);
+      let start_time = NaN;
+      requestAnimationFrame(
+        (time) => (start_time = time) && performance.mark('s-' + time),
+      );
+      const data = await s.show();
+      expect(data.start_time, start_time);
     }
 
-    // delay show
+    // delay show: frames don't overlap
     {
       const data1 = await s.show();
-      await sleep(0);
+      await sleep(100);
       const data2 = await s.show();
-      expect(
-        data1.frame_times[data1.frame_times.length - 1]! <
-          data2.frame_times[0]!,
-      );
+      expect(data1.start_time + data1.duration < data2.start_time);
     }
 
-    // multi show
+    // multi show: back-to-back shows chain on the previous end frame
     {
       const data1 = await s.show();
       const data2 = await s.show();
-      expect(
-        data1.frame_times[data1.frame_times.length - 1]! <
-          data2.frame_times[0]!,
-      );
+      expect(data1.start_time + data1.duration, data2.start_time);
     }
 
-    // rAF callback
+    // rAF callback: the current frame time is the start time
     {
       let startTime = NaN,
-        records: number[] = [];
-      rAF((time) => {
+        start_times: number[] = [];
+      requestAnimationFrame((time) => {
         startTime = time;
-        s.show().then(({ frame_times }) => (records = frame_times));
+        s.show().then(({ start_time }) => (start_times = [start_time]));
       });
 
       await nextFrame();
       await sleep(1e2);
-      expect(records[0], startTime);
+      expect(start_times[0], startTime);
     }
   },
   async 'data - duration'() {
     {
+      let n_frames = 0;
       using s = DefaultScene((_: {}) => '', {
-        timer: () => createTimer((_, records) => records.length > 2),
+        timer: createTimer(() => ++n_frames > 5),
       });
 
       const data1 = await s.show();
       const data2 = await s.show();
-      expect(data2.frame_times[0]! - data1.frame_times[0]!, data1.duration);
+      expect(data2.start_time - data1.start_time, data1.duration);
     }
 
     {
       using s = DefaultScene((_: {}) => '', {
-        timer: () => createTimer(() => false),
+        timer: createTimer(() => false),
       });
 
       setTimeout(() => s.close(), 1e2);
       const data1 = await s.show();
       setTimeout(() => s.close(), 1e2);
       const data2 = await s.show();
-      expect(data2.frame_times[0]! - data1.frame_times[0]!, data1.duration);
+      expect(data2.start_time - data1.start_time, data1.duration);
     }
   },
 };
@@ -756,17 +655,18 @@ export const _Adapter = {
 };
 export const _Timer = {
   async 'factory pattern'() {
-    let created = 0;
-    const timer_factory = () => {
-      created++;
-      return createTimer(() => true);
-    };
+    let called = 0;
+    const timer_fn = createTimer(() => true);
+    const timer = () => (called++, timer_fn());
 
-    using s1 = DefaultScene((p: {}) => '', { timer: timer_factory });
-    expect(created, 1);
+    using s = DefaultScene((p: {}) => '', { timer });
+    expect(called, 0); // lazy: not invoked on scene construction
 
-    using s2 = DefaultScene((p: {}) => '', { timer: timer_factory });
-    expect(created, 2);
+    await s.show();
+    expect(called, 1); // invoked once per show
+
+    await s.show();
+    expect(called, 2);
   },
   async 'on frame'() {
     const frame_count = {
@@ -774,14 +674,10 @@ export const _Timer = {
       timer: 0,
     };
     using s = DefaultScene(
-      (p: {}) => (getCurrentScene().on('frame', () => frame_count.hook++), ''),
+      (_: {}) => (getCurrentScene().on('frame', () => frame_count.hook++), ''),
       {
         defaultProps: {},
-        timer: () =>
-          createTimer((time, records) => {
-            frame_count.timer++;
-            return time - records[0]! > 100; // timeout after 100ms
-          }),
+        timer: createTimer(() => ++frame_count.timer > 5),
       },
     );
     await s.show();
@@ -791,19 +687,17 @@ export const _Timer = {
   async 'off frame'() {
     let frame_count = 0;
     using s = DefaultScene(
-      (p: {}) => (getCurrentScene().on('frame', () => frame_count++), ''),
+      (_: {}) => (getCurrentScene().on('frame', () => frame_count++), ''),
       {
-        defaultProps: {},
         timer() {
-          const timer: Timer = {
-            start: (cb) =>
-              new Promise((resolve) => {
-                const handle = setTimeout(() => timer.stop(), 100);
-                timer.stop = () => (clearTimeout(handle), resolve([]));
-              }),
-            stop() {},
+          let stop = () => {};
+          return {
+            promise: new Promise<DOMHighResTimeStamp>((resolve) => {
+              const handle = setTimeout(() => stop(), 100);
+              stop = () => (clearTimeout(handle), resolve(0));
+            }),
+            stop: () => stop(),
           };
-          return timer;
         },
       },
     );

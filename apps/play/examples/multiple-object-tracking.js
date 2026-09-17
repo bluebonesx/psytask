@@ -282,7 +282,7 @@ Click to continue.`,
   });
 
   // get responses
-  const { response_indexes, response_time, frame_times } = await objects.show({
+  const { response_indexes, response_time, start_time } = await objects.show({
     space: true,
     object: true,
   });
@@ -296,7 +296,7 @@ Click to continue.`,
     target_indexes: target_indexes.join(','),
     response_indexes: [...response_indexes].join(','),
     correct,
-    rt: response_time - /** @type {number} */ (frame_times[0]),
+    rt: response_time - start_time,
   });
 }
 

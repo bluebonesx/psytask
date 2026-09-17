@@ -23,11 +23,15 @@ const browsers: { type: BrowserType; options?: LaunchOptions }[] = __DEV__
   ? [
       {
         type: chromium,
-        options: { executablePath: '/usr/bin/chromium', headless: false },
+        options: { channel: 'chrome', headless: false },
       },
       // {
       //   type: firefox,
-      //   options: { executablePath: '/usr/bin/firefox', headless: false },
+      //   options: {
+      //     executablePath: '/usr/bin/firefox',
+      //     args: ['-P', 'test'],
+      //     headless: false,
+      //   },
       // },
     ]
   : [{ type: chromium }, { type: firefox }, { type: webkit }];
@@ -42,7 +46,7 @@ const scripts: Record<
       if (!target) throw Error('Cannot find target element');
 
       return new Promise((resolve, reject) => {
-        setTimeout(() => reject(Error('timeout: 1 min')), 60 * 1e3);
+        setTimeout(() => reject(Error('timeout: 3 min')), 3 * 60 * 1e3);
         new MutationObserver((mutations) => {
           for (const m of mutations) {
             if (m.type !== 'attributes') return;

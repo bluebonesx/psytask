@@ -1,6 +1,6 @@
 import { EventEmitter } from '@psytask/core';
 import type { LooseObject } from 'shared/types';
-import { $Object, ERR, mount } from 'shared/utils';
+import { ERR, mount } from 'shared/utils';
 import { a, onPageLeave } from './utils';
 
 export type Serializer<T extends LooseObject = LooseObject> = {
@@ -18,16 +18,15 @@ const serializers = {
   /** @see {@link https://www.rfc-editor.org/rfc/rfc4180 RFC-4180} */
   csv: {
     header: (row) =>
-      $Object
-        .keys(row)
-        .reduce((acc, key, i) => acc + (i ? ',' : '') + csv_normalize(key), ''),
+      Object.keys(row).reduce(
+        (acc, key, i) => acc + (i ? ',' : '') + csv_normalize(key),
+        '',
+      ),
     body: (row) =>
-      $Object
-        .values(row)
-        .reduce<string>(
-          (acc, value, i) => acc + (i ? ',' : '\n') + csv_normalize(value),
-          '',
-        ),
+      Object.values(row).reduce<string>(
+        (acc, value, i) => acc + (i ? ',' : '\n') + csv_normalize(value),
+        '',
+      ),
     footer: () => '',
   },
   /** @see {@link https://www.json.org JSON} */
@@ -94,7 +93,7 @@ export class Collector<T extends LooseObject> extends EventEmitter<{
     if (options?.serializer) {
       this.#serializer = options.serializer;
     } else {
-      const extnames: string[] = $Object.keys(serializers);
+      const extnames: string[] = Object.keys(serializers);
       this.#serializer = extnames.includes(extname)
         ? (serializers as Record<string, Serializer>)[extname]!
         : ERR(

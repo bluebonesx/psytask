@@ -1,6 +1,6 @@
 /// <reference types='shared/env' />
 import { glob } from 'shared/macro' with { type: 'macro' };
-import { doc, ERR, error_normalize, mount, tags } from 'shared/utils';
+import { ERR, error_normalize, mount, tags } from 'shared/utils';
 
 const Dashboard = async () => {
   const { detectFPS, on } = await import('psytask');
@@ -55,9 +55,9 @@ const Dashboard = async () => {
         });
         return store;
       })(),
-      frame_times: noreactive(
+      frame_intervals: noreactive(
         await detectFPS({
-          root: doc.body,
+          root: document.body,
           frame_count: 20,
           leave_alert: 'Please DO NOT leave this tab during FPS detection.',
         }),
@@ -234,7 +234,7 @@ const Runner = async (hash: string) => {
           onclick() {
             nosleep.enable();
             root.innerHTML = '';
-            doc.title = `Running ${config.case}...`;
+            document.title = `Running ${config.case}...`;
             setTimeout(resolve, 1e3);
           },
           textContent: `Config:\n${JSON.stringify(config, null, 2)}\n\nClick to start.`,

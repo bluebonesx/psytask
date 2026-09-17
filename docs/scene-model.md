@@ -34,8 +34,8 @@ Following the README, a Component is a function Props→Node(s) or
 - `getCurrentScene()` is only valid synchronously in the component body.
   Calling it inside event handlers/async closures throws
   (verified by tests "nested usage" / "outside usage").
-- Data getters may **not** return keys `frame_times` / `duration` — reserved
-  (`ForbiddenData` in the types).
+- Data getters may **not** return keys `start_time` / `duration`
+  — reserved (`ForbiddenData` in the types).
 
 ## Scene lifecycle (`scene.show`)
 
@@ -51,59 +51,79 @@ Order of operations (mirrors the README mermaid, confirmed in code):
    in `show()` handlers still see it hidden (`scale: '0'` — visible but
    zero-sized; deliberate: keeps layout/painting pipeline sane, no
    display:none flicker).
-4. `await timer.start(t => emit('frame', t))` — see timer section.
+4. `const timer = options.timer(t => emit('frame', t))`;
+   `await timer.promise` — see timer section.
 5. `root.style.scale = '0'`.
-6. `emit('close')`, then resolve `{ ...dataGetter(), frame_times, duration }`.
+6. `emit('close')`, then resolve
+   `{ ...dataGetter(), start_time, duration }`.
 
 `scene.close()` (manual close, e.g. on a keypress): stops the timer
 *precisely* — `queueMicrotask` if we're inside the rAF render pipeline, else
 delayed one `rAF`. This makes manual closes land on the same frame as the
-triggering event, keeping `frame_times` consistent.
+triggering event, keeping `start_time`/`duration` consistent.
+
+A `close()` that arrives **before** the per-show timer exists — e.g. inside an
+`on('show')` handler, the documented "close as soon as shown" pattern — still
+stops the timer the moment it starts (`close()` reads `this.#timer_result`
+dynamically), resolving `duration === 0` (start time equals the closing
+frame's time; no frame was painted).
 
 `dispose` (`using` scoping end / manual emit) removes the root DOM node.
 
 ## The rAF timer and frame-time semantics
 
-`createTimer(shouldStop)` in `packages/core/src/scene.ts`:
+`createTimer(should_stop)` in `packages/core/src/scene.ts` returns the
+**timer function** `(on_frame?) => { promise, stop }`. A fresh invocation
+starts an independent rAF run:
 
 - Module-level `currentFrameTime` tracks "are we inside the rAF render
   pipeline". A global rAF loop sets it per frame and clears it via a `setTimeout`
   (macrotask) after the pipeline drains. **Microtasks spawned during a frame
-  callback still see it set** — this is what `close()` and `start()` rely on.
-- `start(onFrame?)`:
-  - If called inside a frame (or its microtasks), the **current frame time is
-    recorded as the first element** of `TimerRecords` immediately and `onFrame`
-    fires for it; the next `rAF` begins thereafter.
-  - Otherwise the first record arrives on the next frame.
-  - Each subsequent frame: `shouldStop(time, records)` runs with the
-    *already-recorded* times; if it says stop, the just-arrived time is
-    `records.pop()`-ed so the stopping frame is **excluded** from records, and
-    the promise resolves. Non-stopping frames call `onFrame(time)`.
-- `frame_times` = the *start timestamps of the VSync frames* during which the
-  scene was shown. Frames are never double-counted across adjacent `show()`
-  calls, and consecutive shows' records never overlap (tests "show - multi
-  call", "data - start time").
-- A timer instance is created **once per scene** (in the constructor, via the
-  `options.timer` factory); `start()` must not be called twice without a stop
-  in between (documented; throws if done twice — see `Timer` jsdoc).
+  callback still see it set** — this is what `close()` and the per-show timer
+  invocation rely on.
+- `options.timer` is **not a factory**: it *is* the timer function, stored
+  flat on `SceneOptions` (type `Timer = ReturnType<typeof createTimer>`).
+  `Scene.show` calls it once, each call returning a fresh `{ promise, stop }`
+  result; `close()` calls the last result's `stop()`.
+- Each result's promise resolves to `start_time` (a bare
+  `DOMHighResTimeStamp`):
+  - `start_time` — the first frame time. If the timer is invoked inside a
+    frame (or its microtasks), the **current frame time is the start time**
+    (handled by feeding it through the same `frame()` function); otherwise
+    the next frame time. Back-to-back shows chain: the next show's
+    `start_time` equals the previous show's `start_time + duration`.
+  - `duration` — not resolved by the timer: `Scene.show` computes it as the
+    **closing frame's** timestamp minus `start_time` (`currentFrameTime -
+    start_time`, read right after the promise settles). The closing frame is
+    the one where `should_stop(time, start_time)` returned true, or the frame
+    whose callback handled a manual `close()`. `on_frame(time)` fires for
+    every frame except the closing one.
+- `should_stop(current_time, start_time)` runs per frame and has **no frame
+  history** (stop-after-N-frames conditions must count via `on_frame`).
+- Frames are never double-counted across adjacent `show()` calls, and
+  consecutive shows don't overlap (tests "show - multi call", "data - start
+  time"). Because each invocation owns fresh state, the old single-flight
+  object API is structurally gone: every `show()` has an independent run.
 
 Why frames are "the unit": stimulus onset/offset should align to VSync, and RT
 is computed between frame times in the experiment code, not from `Date.now()`.
 
 ## `duration` and the app-side half-frame tolerance
 
-- `Scene.show` resolves `duration = currentFrameTime - records[0]` (real
-  elapsed, not a stopwatch — commit "feat(core): real duration").
+- `Scene.show` resolves `duration = currentFrameTime - start_time`, where
+  `currentFrameTime` is the **closing frame's** timestamp — real elapsed
+  time, not a stopwatch (commit "feat(core): real duration"). The closing
+  frame is the definition of the real presentation duration (the hide takes
+  effect on the next paint).
 - `App.scene`'s default timer condition:
-  `time - records[0] >= opts.duration - app.data.frame_ms / 2` — a deliberate
+  `time - start_time >= opts.duration - app.data.frame_ms / 2` — a deliberate
   half-frame compensation so a `duration: 1000` scene shows for ~1000ms of
   *frame* time when the wall-clock usually would have already overshoot a bit.
-- `createApp()` measures `frame_ms` at startup: `detectFPS` records 30 frame
-  gaps, values outside `Q1 ± 1.5*IQR` are treated as outliers and dropped, the
-  mean of the rest becomes `app.data.frame_ms`.
-- `duration` is NOT meaningful for a scene that closed instantly (records may
-  be empty) — `records[0]` is `undefined` then; tests assert only frame-array
-  length in that case.
+- `createApp()` measures `frame_ms` at startup: `detectFPS` collects 30 frame
+  gaps via the `frame` callback, values outside `Q1 ± 1.5*IQR` are treated as
+  outliers and dropped, the mean of the rest becomes `app.data.frame_ms`.
+- A scene that closes instantly resolves `duration === 0` (start time
+  equals the closing frame's time; it never painted a frame).
 
 ## `close_on` (App sugar for closing on input)
 

@@ -431,25 +431,19 @@ for (const stim_duration of staircase) {
 
   dc.add({
     stim_duration,
-    stim_real_duration:
-      /** @type {number} */ (mask_data.frame_times[0]) -
-      /** @type {number} */ (stim_data.frame_times[0]),
+    stim_real_duration: mask_data.start_time - stim_data.start_time,
     central_image_index,
     peripheral_image_index,
     peripheral_angle_index,
     identification: {
       response_image_index: identification_data.response_image_index,
       correct: identification_correct,
-      rt:
-        identification_data.response_time -
-        /** @type {number} */ (identification_data.frame_times[0]),
+      rt: identification_data.response_time - identification_data.start_time,
     },
     localization: {
       response_angle_index: localization_data.response_angle_index,
       correct: localization_correct,
-      rt:
-        localization_data.response_time -
-        /** @type {number} */ (localization_data.frame_times[0]),
+      rt: localization_data.response_time - localization_data.start_time,
     },
     correct,
   });

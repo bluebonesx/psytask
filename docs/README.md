@@ -8,31 +8,32 @@ docs cover **why the code is the way it is** and the domain model.
 
 ## Index
 
-| File | Content |
-| --- | --- |
-| [architecture.md](architecture.md) | Repo layout, module responsibilities, boundaries, dependencies, build/dev/e2e pipeline, public API surface |
-| [scene-model.md](scene-model.md) | The core domain logic: Scene lifecycle, timer semantics (frame_time precision), props merge rules, close_on, data contract, invariants |
-| [tests.md](tests.md) | The browser test harness and what behavior the suite pins down (behavioral contract) |
-| [glossary.md](glossary.md) | Domain terms and their precise meanings |
-| [adr.md](adr.md) | Key design decisions and the rationale behind them |
+| File                               | Content                                                                                                                                |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| [architecture.md](architecture.md) | Repo layout, module responsibilities, boundaries, dependencies, build/dev/e2e pipeline, public API surface                             |
+| [scene-model.md](scene-model.md)   | The core domain logic: Scene lifecycle, timer semantics (frame_time precision), props merge rules, close_on, data contract, invariants |
+| [tests.md](tests.md)               | The browser test harness and what behavior the suite pins down (behavioral contract)                                                   |
+| [glossary.md](glossary.md)         | Domain terms and their precise meanings                                                                                                |
+| [adr.md](adr.md)                   | Key design decisions and the rationale behind them                                                                                     |
 
 ## 30-second model
 
-- **PsyTask** = a *very small* framework (published `psytask` bundle ≈ 10 KB,
-  per `apps/benchmark` results) for building browser psychology experiments.
+- **PsyTask** = a _very small_ framework (published `psytask` bundle ≈ 5 KB
+  minified / 3 KB gzipped) for building browser psychology experiments.
   The selling points vs jsPsych/lab.js/psychoJS: bundle size, timing precision,
   and freedom of UI (any reactive UI lib via adapters).
 - **A task is a list of Scenes.** Each Scene is created once
   (`app.scene(Component, options)`), then shown repeatedly
   (`await scene.show(patchProps)`). `show()` displays the scene, waits until a
   timer or a `close()` stops it, and resolves with trial data
-  (component data getter merged with built-in `frame_times` and `duration`).
+  (component data getter merged with built-in `start_time` and `duration`).
 - **A Component is a plain function** `(props) => node | { node, data() }`.
   Called **once** at scene creation; per-show DOM updates happen through
   reactivity driven by `props` changes (or `ctx.on('show')` hooks).
-- **Timing is rAF-based.** `frame_times` are VSync frame timestamps; scene
-  duration is derived from them rather than from wall-clock stopwatches. This is
-  the core technical differentiator and the source of most non-obvious code.
+- **Timing is rAF-based.** `start_time` is a VSync frame timestamp; scene
+  `duration` is the closing frame's timestamp minus `start_time` — real
+  elapsed time, not wall-clock stopwatches. This is the core technical
+  differentiator and the source of most non-obvious code.
 - **`using` / `Symbol.dispose` everywhere.** Apps are written with the modern
   `using` keyword for deterministic cleanup (`app`, scenes, collectors are all
   `Disposable`; dispose emits a `'dispose'` event). Old browsers need a manual

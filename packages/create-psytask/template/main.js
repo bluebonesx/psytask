@@ -24,11 +24,11 @@ await simpleText.show({
   ),
 });
 for (let i = 0; i < 3; i++) {
-  const { frame_times } = await simpleText.show({
+  const { start_time } = await simpleText.show({
     content: `This is trial ${i + 1}. Click to continue.`,
   });
 
-  dc.add({ index: i + 1, start_time: /** @type {number} */ (frame_times[0]) });
+  dc.add({ index: i + 1, start_time });
 }
 
 // show data on page and download

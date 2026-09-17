@@ -26,9 +26,10 @@ scripts/                build.ts, dev.ts, e2e.ts, publish.ts, utils.ts (excluded
   (dedupe + easy counts); `dispose` is a reserved built-in event; emitter itself
   implements `Disposable` (`[Symbol.dispose]() { this.emit('dispose') }`).
 - `Scene<T extends MaybeGenericComponent>`: the unit of a task. Owns a root
-  `HTMLDivElement`, a `Timer`, the reactive props object, and a data getter.
+  `HTMLDivElement`, the timer function (`options.timer`), the reactive props
+  object, and a data getter.
   Emits `'show' | 'frame' | 'close'` plus inherited `'dispose'`.
-- `createTimer(shouldStop)`: the rAF timer factory (see scene-model.md).
+- `createTimer(shouldStop)`: creates the rAF timer function `(on_frame?) => { promise, stop }` (see scene-model.md).
 - `Component` type: `(props: P) => NodeLike | NodeLike[] | { node, data() }`.
 - `createComponentAdapter(reactiveFn)`: wraps components with a reactive props
   system. `mark` stamps the reactive fn onto the component via a `Symbol`
@@ -94,7 +95,7 @@ Clack-prompted scaffolder; copies `template/`, rewrites package.json
 
 ### `shared/`
 Internal util code that is **inlined into every consumer at build time**
-(never external, never published): micro-utils (`ERR`, `rAF`, `mount`, `tags`
+(never external, never published): micro-utils (`ERR`, `mount`, `tags`
 (an HTML-tag factory Proxy), `css`-adjacent helpers, `IQR`, `mean`, ...), the
 `LooseObject`/`Merge`/`Equal` types, `hook.ts` (`useHash` for the play app),
 and `macro/index.ts` (a `glob()` Bun macro used by `play`/`benchmark` to list

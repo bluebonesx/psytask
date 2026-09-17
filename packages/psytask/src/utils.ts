@@ -1,7 +1,7 @@
 import { createTimer } from '@psytask/core';
 import type { PropertiesHyphen } from 'csstype';
 import type { Merge } from 'shared/types';
-import { $Object, doc, mount, tags } from 'shared/utils';
+import { mount, tags } from 'shared/utils';
 
 // just for minimize
 export const { div, a, style } = tags;
@@ -19,7 +19,7 @@ export const { div, a, style } = tags;
  * ```
  */
 export const css = (obj: PropertiesHyphen) =>
-  $Object.entries(obj).reduce((acc, [key, val]) => acc + `${key}:${val};`, '');
+  Object.entries(obj).reduce((acc, [key, val]) => acc + `${key}:${val};`, '');
 
 type EventType<T extends EventTarget, U = keyof T> = U extends `on${infer K}`
   ? K
@@ -52,7 +52,7 @@ export const on = <T extends EventTarget, K extends EventType<T>>(
   () => target.removeEventListener(type, listener as EventListener, options)
 );
 export const onPageLeave = (fn: () => void) =>
-  on(doc, 'visibilitychange', () => doc.hidden && fn());
+  on(document, 'visibilitychange', () => document.hidden && fn());
 
 /**
  * Define default props
@@ -104,12 +104,17 @@ export const detectFPS = async (options: {
     options.root,
   );
   const cleanup = onPageLeave(() => (alert(options.leave_alert), history.go()));
-  const records = await createTimer((time, records) => {
-    const progress = records.length / options.frame_count;
+  let last_t: DOMHighResTimeStamp;
+  const intervals: number[] = [];
+  await createTimer(() => {
+    const progress = intervals.length / options.frame_count;
     el.textContent = `Detecting FPS... ${(progress * 100).toFixed(0)}%`;
-    return progress >= 1 && (records.push(time), true);
-  }).start();
+    return progress >= 1;
+  })((time) => {
+    if (last_t) intervals.push(time - last_t);
+    last_t = time;
+  }).promise;
   el.remove();
   cleanup();
-  return records.map((t, i, arr) => (i > 0 ? t - arr[i - 1]! : 0)).slice(1); // first is 0
+  return intervals;
 };

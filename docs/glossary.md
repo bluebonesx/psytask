@@ -4,14 +4,14 @@ Precise meanings of PsyTask terms as used in this codebase (code > README).
 
 | Term | Meaning |
 | --- | --- |
-| **Scene** | A "slide" of an experiment: one root `<div>` + one Component instance + a Timer. Created once (`app.scene`), shown repeatedly (`show()`), auto-disposed (`using`). Emits `show`, `frame`, `close`, `dispose`. |
+| **Scene** | A "slide" of an experiment: one root `<div>` + one Component instance + a timer function. Created once (`app.scene`), shown repeatedly (`show()`), auto-disposed (`using`). Emits `show`, `frame`, `close`, `dispose`. |
 | **Component** | A plain function `(props) => Node \| Node[] \| { node, data() }`. Called **once**; per-show updates happen via props reactivity or `getCurrentScene()` hooks. |
 | **Props** (`P`, `defaultProps`, `patchProps`) | The input controlling a scene's display. `defaultProps` set at creation; each `show(patchProps)` starts from `{...defaultProps, ...patchProps}` and assigns onto the reactive props object. |
-| **Data Getter** (`data()`) | Component-supplied function returning the per-show trial data object. Merged with built-ins `frame_times`/`duration`; those two keys are reserved (`ForbiddenData`). |
-| **Timer / TimerRecords** | rAF/VSync-time recorder created per scene by `options.timer()` factory. `start()` resolves with `records` — *frame start timestamps*. The stopping frame is excluded; consecutive shows never overlap frames. |
+| **Data Getter** (`data()`) | Component-supplied function returning the per-show trial data object. Merged with built-ins `start_time`/`duration`; those keys are reserved (`ForbiddenData`). |
+| **Timer** | rAF/VSync timing: `Timer = ReturnType<typeof createTimer>` — the timer function `(on_frame?) => { promise, stop }` stored flat as `options.timer`, invoked **once per `show()`** (no factory; each call starts an independent run). Its promise resolves to the run's `start_time` (a bare `DOMHighResTimeStamp`). |
 | **frame_ms** | App-measured average frame gap (IQR-filtered) at startup; used for the half-frame duration tolerance. |
-| **duration** (reserved key) | Real elapsed show time: `currentFrameTime - records[0]`. |
-| **frame_times** (reserved key) | `TimerRecords` array returned with every `show()`. |
+| **duration** (reserved key) | Real elapsed show time: the closing frame's timestamp minus `start_time`, computed by `Scene.show` as `currentFrameTime - start_time`. Instant-close scenes (no painted frame) resolve `duration === 0`. |
+| **start_time** (reserved key) | First frame timestamp. If the timer starts inside a frame (or its microtasks) it is that current frame's time, otherwise the next frame's; back-to-back shows chain (next `start_time` = previous `start_time` + previous `duration`). |
 | **ComponentAdapter** | Object `{ mark, render }` gluing a reactivity system to Props. `mark` stamps a reactive fn on the component (idempotent, per-component, cross-adapter-safe); `render` calls the component once and normalizes output to `{ props, nodes, data }`. |
 | **sceneStack / getCurrentScene** | Module-level stack of scenes pushed around the single component render call; `getCurrentScene()` returns the current scene **only synchronously at top scope of the component body**. |
 | **show** event | Emitted when props have been updated, immediately before the root is displayed. |

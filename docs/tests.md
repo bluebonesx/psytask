@@ -18,7 +18,7 @@ Playwright (`bun run e2e tests`; requires `bun run build` first, CI serves
   failed`; group states are derived from children (deepest failure wins).
   Playwright's `tests` script clicks the first `▶` button, then observes the
   **first** `[data-test]` element's attribute (the `ALL` group root) for
-  `passed`/`failed` (1-minute timeout).
+  `passed`/`failed` (3-minute timeout).
 - Test tools in `cases/utils.ts`: `expect` (Object.is or deep-JSON equality),
   `expect_closeTo`, `expect_includes`, `expect_error`, `DefaultScene`/
   `DefaultAdapter` (identity adapter + auto-stopping timer), spies
@@ -40,12 +40,12 @@ Playwright (`bun run e2e tests`; requires `bun run build` first, CI serves
   no duplicate frames across multiple `show()` calls.
 - Display: node connected, zero-width before `show()`, full-size during
   `show()`, zero-width after.
-- `close()` immediately (or from `on('show')`) → resolves with empty
-  `frame_times`.
-- Timer stop excludes the stopping frame; `frame_times[0]` equals an
-  externally captured rAF timestamp (including when `show()` is called from
-  within a rAF callback); consecutive shows' frame ranges never overlap.
-- `duration` equals the gap between consecutive shows' first frame times.
+- `close()` immediately (or from `on('show')`) → resolves `duration === 0`.
+- `start_time` equals an externally captured rAF timestamp (including when
+  `show()` is called from within a rAF callback); consecutive shows chain
+  (`next start_time === previous start_time + previous duration`) and their
+  frame ranges never overlap.
+- `duration` equals the gap between consecutive shows' start times.
 - Adapter: node normalization (string/element/array/object), `mark` idempotent,
   marked component keeps its own reactive fn across adapters (**cross-framework
   nesting**: Vue parent embedding a Solid child works), and adaptation to

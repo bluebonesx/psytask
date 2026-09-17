@@ -133,7 +133,7 @@ for (const lag of staircase) {
   for (const symbol of series) {
     await simpleText.config({ duration: 1e2 }).show({ content: symbol });
   }
-  const { frame_times, response_key, response_time } = await reaction.show();
+  const { start_time, response_key, response_time } = await reaction.show();
   const correct = target === response_key;
   await simpleText
     .config({ duration: 500 })
@@ -145,7 +145,7 @@ for (const lag of staircase) {
     target,
     response: response_key,
     correct,
-    rt: response_time - /** @type {number} */ (frame_times[0]),
+    rt: response_time - start_time,
   });
 }
 

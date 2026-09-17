@@ -1,24 +1,22 @@
 import { type Component, getCurrentScene } from '@psytask/core';
 import autoBind from 'auto-bind';
+import { KeyboardListenerAPI } from 'internal:jspsych:src/modules/plugin-api/KeyboardListenerAPI.ts';
+import { TimeoutAPI } from 'internal:jspsych:src/modules/plugin-api/TimeoutAPI.ts';
 import type { PluginInfo, TrialType } from 'jspsych';
 import type { LooseObject } from 'shared/types';
 import {
-  $Object,
   array_normalize,
-  doc,
   ERR,
   getter_normalize,
   modify,
   mount,
 } from 'shared/utils';
-import { KeyboardListenerAPI } from 'internal:jspsych:src/modules/plugin-api/KeyboardListenerAPI.ts';
-import { TimeoutAPI } from 'internal:jspsych:src/modules/plugin-api/TimeoutAPI.ts';
 
 const div = (
   props: Omit<Partial<HTMLElementTagNameMap['div']>, 'style'> & {
     style?: string;
   },
-) => modify(doc.createElement('div'), props);
+) => modify(document.createElement('div'), props);
 const warnMissingKey = <T extends object>(
   obj: T,
   handleMissingKey: (key: PropertyKey) => string,
@@ -83,9 +81,9 @@ export const jsPsychStim = ((props: TrialType<PluginInfo>) => {
       ERR('jsPsych trial.type only supports jsPsych class plugins');
 
     // set default parameters
-    $Object
-      .entries(Plugin.info.parameters)
-      .map(([key, info]) => (trial[key] ??= info.default));
+    Object.entries(Plugin.info.parameters).map(
+      ([key, info]) => (trial[key] ??= info.default),
+    );
 
     // mock jsPsych API
     const mock_jsPsychPluginAPI = [
@@ -99,9 +97,9 @@ export const jsPsychStim = ((props: TrialType<PluginInfo>) => {
       pluginAPI: warnMissingKey(
         mock_jsPsychPluginAPI,
         (key) =>
-          `jsPsych.pluginAPI.${key.toString()} is not supported, only supports: ${$Object
-            .keys(mock_jsPsychPluginAPI)
-            .join(', ')}`,
+          `jsPsych.pluginAPI.${key.toString()} is not supported, only supports: ${Object.keys(
+            mock_jsPsychPluginAPI,
+          ).join(', ')}`,
       ),
     };
 
@@ -120,7 +118,7 @@ export const jsPsychStim = ((props: TrialType<PluginInfo>) => {
       warnMissingKey(
         mock_jsPsych,
         (key) =>
-          `jsPsych.${key.toString()} is not supported, only supports: ${$Object.keys(mock_jsPsych).join(', ')}`,
+          `jsPsych.${key.toString()} is not supported, only supports: ${Object.keys(mock_jsPsych).join(', ')}`,
       ),
     );
     const trial_data = await plugin.trial(content, trial, () =>
@@ -131,7 +129,7 @@ export const jsPsychStim = ((props: TrialType<PluginInfo>) => {
   update({ ...props });
 
   ctx.on('show', () => {
-    $Object.keys(props).some((k) => ctx.options.defaultProps[k] !== props[k]) &&
+    Object.keys(props).some((k) => ctx.options.defaultProps[k] !== props[k]) &&
       update({ ...props });
   });
 

@@ -8,12 +8,12 @@ import {
   type SceneOptions,
 } from '@psytask/core';
 import type { LooseObject } from 'shared/types';
-import { $Object, array_normalize, doc, modify, mount } from 'shared/utils';
+import { array_normalize, modify, mount } from 'shared/utils';
 import { Collector } from './collector';
 import { css, detectFPS, div, on, onPageLeave, style } from './utils';
 
 // import styles
-mount(style(), doc.head).innerText = `.psytask-scene{${css({
+mount(style(), document.head).innerText = `.psytask-scene{${css({
   all: 'unset',
   position: 'fixed',
   inset: 0,
@@ -138,22 +138,17 @@ export class App<
     root.classList.add('psytask-scene');
     root.oncontextmenu = (e) => e.preventDefault();
 
-    const timer_condition: Parameters<typeof createTimer>[0] = (
-      cur_frame_time,
-      records,
-    ) =>
-      opts.duration != null &&
-      cur_frame_time - records[0]! >= opts.duration - this.data.frame_ms / 2;
-
-    const options = {
+    const default_opts = {
       adapter: defaultAdapter,
-      timer: () => createTimer(timer_condition),
+      timer: createTimer(
+        (ct, st) =>
+          opts.duration != null &&
+          ct - st >= opts.duration - this.data.frame_ms / 2,
+      ),
       ...opts,
       root: mount(root, this.root),
     };
-    const scene = new Scene<T>(component, options).on('close', () =>
-      $Object.keys(opts).map((key) => (opts[key] = options[key])),
-    );
+    const scene = new Scene<T>(component, default_opts);
 
     const close = () => scene.close();
     return modify(scene, {
@@ -173,51 +168,56 @@ export class App<
         modify(opts, patchOptions);
         return scene;
       },
-    }).on('show', () => {
-      // use close_on listeners
-      if (opts.close_on == null) return;
-      const close_ons = array_normalize(opts.close_on);
-      const close_on_set = new Set(close_ons);
+    })
+      .on(
+        'close',
+        () => Object.keys(opts).map((key) => (opts[key] = default_opts[key])), // reset opts
+      )
+      .on('show', () => {
+        // use close_on listeners
+        if (opts.close_on == null) return;
+        const close_ons = array_normalize(opts.close_on);
+        const close_on_set = new Set(close_ons);
 
-      let hasKeyType = 0,
-        hasMouseType = 0;
-      const cleanups = close_ons.map((type: (typeof close_ons)[0]) => {
-        type SafeKeys = keyof typeof prefix2type;
-        const DOM_type = (prefix2type[type.split(':')[0] as SafeKeys] ??
-          type) as
-          | (typeof prefix2type)[SafeKeys]
-          | Exclude<typeof type, `${SafeKeys}:${string}`>;
-        return DOM_type === 'keydown'
-          ? !hasKeyType++ &&
-              on(options.root, DOM_type, (e) => {
-                (close_on_set.has(DOM_type) ||
-                  close_on_set.has(`key:${e.key}`)) &&
-                  close();
-              })
-          : DOM_type === 'mousedown'
-            ? !hasMouseType++ &&
-              on(options.root, DOM_type, (e) => {
-                (close_on_set.has(DOM_type) ||
-                  close_on_set.has(
-                    `mouse:${mouseSuffixs[e.button] ?? 'unknown'}`,
-                  )) &&
-                  close();
-              })
-            : on(
-                options.root,
-                DOM_type as Exclude<
-                  keyof HTMLElementEventMap,
-                  | 'compositionend'
-                  | 'compositionstart'
-                  | 'compositionupdate'
-                  | 'focusin'
-                  | 'focusout'
-                >,
-                close,
-              );
+        let hasKeyType = 0,
+          hasMouseType = 0;
+        const cleanups = close_ons.map((type: (typeof close_ons)[0]) => {
+          type SafeKeys = keyof typeof prefix2type;
+          const DOM_type = (prefix2type[type.split(':')[0] as SafeKeys] ??
+            type) as
+            | (typeof prefix2type)[SafeKeys]
+            | Exclude<typeof type, `${SafeKeys}:${string}`>;
+          return DOM_type === 'keydown'
+            ? !hasKeyType++ &&
+                on(default_opts.root, DOM_type, (e) => {
+                  (close_on_set.has(DOM_type) ||
+                    close_on_set.has(`key:${e.key}`)) &&
+                    close();
+                })
+            : DOM_type === 'mousedown'
+              ? !hasMouseType++ &&
+                on(default_opts.root, DOM_type, (e) => {
+                  (close_on_set.has(DOM_type) ||
+                    close_on_set.has(
+                      `mouse:${mouseSuffixs[e.button] ?? 'unknown'}`,
+                    )) &&
+                    close();
+                })
+              : on(
+                  default_opts.root,
+                  DOM_type as Exclude<
+                    keyof HTMLElementEventMap,
+                    | 'compositionend'
+                    | 'compositionstart'
+                    | 'compositionupdate'
+                    | 'focusin'
+                    | 'focusout'
+                  >,
+                  close,
+                );
+        });
+        scene.once('close', () => cleanups.map((fn) => fn && fn()));
       });
-      scene.once('close', () => cleanups.map((fn) => fn && fn()));
-    });
   }
 }
 

@@ -10,7 +10,7 @@ import {
   RandomSampling,
   StairCase,
 } from 'psytask';
-import { doc, ERR, map, mount, rAF } from 'shared/utils';
+import { ERR, map, mount } from 'shared/utils';
 import van from 'vanjs-core';
 import { reactive } from 'vanjs-ext';
 import {
@@ -34,8 +34,9 @@ export const _createApp = {
   async 'more frames count'() {
     const frame_count = 26;
     let frame_calls = 0;
-    const counter = () => ++frame_calls < frame_count && rAF(counter);
-    rAF(counter);
+    const counter = () =>
+      ++frame_calls < frame_count && requestAnimationFrame(counter);
+    requestAnimationFrame(counter);
     using app = await createApp({ frame_count });
     expect(frame_calls, frame_count);
   },
@@ -117,7 +118,7 @@ export const _App = {
   },
   async 'dispose - remove listeners'() {
     using win_listeners = spy_listeners(window);
-    using doc_listeners = spy_listeners(doc);
+    using doc_listeners = spy_listeners(document);
     {
       using app = await createApp({ alert_on_leave: true });
       expect(
@@ -300,10 +301,7 @@ export const _Scene = {
           getCurrentScene().on('frame', () => frame_count++);
           return '';
         },
-        {
-          defaultProps: {},
-          duration: app.data.frame_ms * 10,
-        },
+        { defaultProps: {}, duration: app.data.frame_ms * 10 },
       );
 
       await s.show();
@@ -1250,7 +1248,7 @@ export const _StairCase = {
 // Collector
 export const _Collector = {
   async 'dispose - remove listeners'() {
-    using doc_listeners = spy_listeners(doc);
+    using doc_listeners = spy_listeners(document);
     {
       using dc = new Collector('test.csv');
       const eventTypes = Object.keys(doc_listeners);
@@ -1581,7 +1579,7 @@ export const Utils = {
 
     const leave_alert = 'This text will show when you leave the page.';
     const p = detectFPS({
-      root: doc.body,
+      root: document.body,
       frame_count: 19,
       leave_alert,
     });
@@ -1594,7 +1592,7 @@ export const Utils = {
   },
   async 'detect fps - return durations'() {
     const durations = await detectFPS({
-      root: doc.body,
+      root: document.body,
       frame_count: 19,
       leave_alert: 'Please stay on the page.',
     });
