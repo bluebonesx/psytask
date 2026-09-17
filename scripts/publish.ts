@@ -5,7 +5,8 @@ import { __DEV__, green, log, projects, yellow } from './utils';
 const pkgs = projects.filter((e) => e.root === 'packages');
 const should_skip = async (pkg: (typeof pkgs)[0]) => {
   // get package name and version
-  const { name, version } = pkg.lockJson;
+  // NOTE: version from pkgJson, not lockJson — the lockfile may be stale
+  const { name, version } = pkg.pkgJson;
 
   // fetch published version
   const view = (await (
@@ -27,6 +28,13 @@ const should_skip = async (pkg: (typeof pkgs)[0]) => {
 };
 
 for (const pkg of pkgs) {
+  // guard: workspace: ranges (`^`/`~`/`*`) are rewritten at publish time from
+  // bun.lock's recorded versions, not from package.json. A stale lockfile ships
+  // wrong ranges — fail loudly instead.
+  if (pkg.lockJson.version !== pkg.pkgJson.version)
+    throw Error(
+      `${pkg.name}: package.json version ${pkg.pkgJson.version} != bun.lock ${pkg.lockJson.version} — run \`bun install\` and commit bun.lock before publishing`,
+    );
   if (await should_skip(pkg)) continue;
   await buildProject(pkg, true);
 

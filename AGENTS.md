@@ -42,7 +42,7 @@ CI runs: `bun ci` (frozen-lockfile install) → `bun run build` → e2e tests �
 - **Build split**: packages use **Rollup** (with esbuild transform + `rollup-plugin-dts` for type bundles). Apps use **Bun.build** directly.
 - **`css()` macro** (`shared/macro/index.ts`): Rollup plugin transforms `css({...})` object calls into template literal strings at build time. Only active in production builds.
 - **`build.config.ts`**: optional per-project file exporting `importmap`, `styles`, `watchItems`, `before()`, `after()`, `resolve()`. Read by `scripts/utils.ts`.
-- **Workspace deps**: use `workspace:^` (packages) or `workspace:*` (apps) in package.json. Shared versions via `catalog:` in root `workspaces.catalog`.
+- **Workspace deps**: use `workspace:~` (packages) or `workspace:*` (apps) in package.json. `~` fits the repo's semver policy (breaking changes ship as minors) and lockstep releases: consumers only auto-pull patches, and a breaking minor reaches dependents only when they are re-released together. Shared versions via `catalog:` in root `workspaces.catalog`.
 - **`using` keyword**: project uses TC39 Explicit Resource Management (`Symbol.dispose`). TypeScript config includes `ESNext.Disposable` lib.
 - **No standard test runner**: tests live in `apps/tests/cases/*.test.ts`, run as a browser app. E2E script (`scripts/e2e.ts`) opens Playwright, navigates to the tests page, and waits for `data-test="passed"` or `data-test="failed"` on the root element.
 - **ESLint**: ignores `**/dist/**` and `scripts/**`. Uses `eslint-plugin-compat` with `browserslist` from root package.json.
@@ -58,3 +58,4 @@ CI runs: `bun ci` (frozen-lockfile install) → `bun run build` → e2e tests �
 - `dist/` is gitignored and generated. Never edit files in `dist/`.
 - `packages/jspsych/build.config.ts` has a custom `resolve()` for `internal:` imports — resolves jsPsych internal module paths at build time.
 - Browser targets defined in root `package.json` `browserslist` — affects `eslint-plugin-compat` checks.
+- Version bumps: `bun publish` / `bun pm pack` rewrite `workspace:` ranges (`^`/`~`/`*`) from **bun.lock**, not from live package.json. After bumping any package version, run `bun install` and commit the lockfile — a stale lockfile ships wrong dependency ranges (publish.ts throws on mismatch as a guard).

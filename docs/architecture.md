@@ -168,4 +168,8 @@ or as a peer of the host app).
 5. `scripts/**` is excluded from ESLint (per root eslint.config.js + AGENTS.md).
 6. Version bumping/publishing is semi-automated (`scripts/publish.ts` compares
    against the npm registry and skips unchanged packages); `scripts/version.ts`
-   is a TODO stub with no logic.
+   is a TODO stub with no logic. **Workspace deps are `workspace:~`** (parts
+   release in lockstep; consumers only auto-upgrade patches). `bun publish` /
+   `bun pm pack` rewrite those ranges from **bun.lock**'s recorded versions —
+   after any version bump, run `bun install` and commit the lockfile
+   (`publish.ts` refuses to publish on mismatch).

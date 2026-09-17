@@ -16,12 +16,12 @@
     "README.md"
   ],
   "peerDependencies": {
-    "psytask": "workspace:^",
+    "psytask": "workspace:~",
     "vanjs-core": "catalog:",
     "vanjs-ext": "catalog:"
   },
   "dependencies": {
-    "psytask": "workspace:^",
+    "psytask": "workspace:~",
     "vanjs-core": "catalog:",
     "vanjs-ext": "catalog:"
   }

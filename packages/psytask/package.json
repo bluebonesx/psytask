@@ -1,6 +1,6 @@
 {
   "name": "psytask",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
   "author": "cubxx",
   "license": "MIT",
@@ -30,7 +30,7 @@
     "url": "https://github.com/bluebonesx/psytask.git"
   },
   "dependencies": {
-    "@psytask/core": "workspace:^"
+    "@psytask/core": "workspace:~"
   },
   "devDependencies": {
     "csstype": "^3.1.3"
