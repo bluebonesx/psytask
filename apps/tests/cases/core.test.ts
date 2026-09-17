@@ -883,4 +883,14 @@ const __typecheck__ = {
     } as const;
     const __data_type__: typeof props = await scene.show(props);
   },
+  async forbidden_data() {
+    using _ = DefaultScene(
+      //@ts-expect-error `duration` is forbidden
+      (_: {}) => ({
+        node: '',
+        data: () => ({ duration: 0 }),
+      }),
+      { defaultProps: {} },
+    );
+  },
 };

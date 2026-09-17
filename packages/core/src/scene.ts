@@ -96,7 +96,7 @@ type ForbiddenData = { [K in keyof BuiltinData]?: never };
 export type Component<
   //eslint-disable-next-line @typescript-eslint/no-explicit-any -- Required for disable contravariance
   P extends LooseObject = any,
-  D extends LooseObject & ForbiddenData = {},
+  D extends LooseObject = LooseObject & ForbiddenData,
 > = {
   (props: P):
     | NodeLike
@@ -108,10 +108,7 @@ export type Component<
         data: () => D;
       };
 };
-type GenericComponent<
-  P extends LooseObject = LooseObject,
-  D extends LooseObject & ForbiddenData = {},
-> = (
+type GenericComponent<P extends LooseObject, D extends LooseObject> = (
   patchProps?: Partial<P>,
   /** NOTE: only for type hint */
   __rawProps?: P,
@@ -143,7 +140,7 @@ export const generic: {
 export type MaybeGenericComponent<
   //eslint-disable-next-line @typescript-eslint/no-explicit-any -- Required for disable contravariance
   P extends LooseObject = any,
-  D extends LooseObject & ForbiddenData = {},
+  D extends LooseObject = LooseObject & ForbiddenData,
 > = Component<P, D> | GenericComponent<P, D>;
 // #endregion
 
@@ -261,7 +258,6 @@ export type SceneEventMap = {
 // #endregion
 
 // #region scene
-/** Scene options */
 export type SceneOptions<T extends MaybeGenericComponent> = {
   /** Root element */
   root: HTMLDivElement;
