@@ -2,8 +2,8 @@ import type { LooseObject, Merge } from 'shared/types';
 import { array_normalize, ERR } from 'shared/utils';
 import { EventEmitter } from './event-emitter';
 
-const rAF = requestAnimationFrame;
 // #region timer
+const rAF = requestAnimationFrame;
 /**
  * - `undefined`: waiting for launching
  * - `0`: not in frame
@@ -42,9 +42,8 @@ export const createTimer = (
     start_time: DOMHighResTimeStamp,
   ) => boolean,
 ) => {
-  // launch global rAF listener, only once
+  // launch global rAF loop, only once
   currentFrameTime ?? setCurrentFrameTime(0);
-
   return (on_frame?: (time: DOMHighResTimeStamp) => void) => {
     const frame = (t: DOMHighResTimeStamp) => {
       const is_stoped = should_stop(t, (start_time ??= t));
@@ -65,7 +64,7 @@ export const createTimer = (
       };
     });
 
-    // launch local rAF listener before stop function init
+    // launch local rAF loop before stop function init
     if (currentFrameTime)
       frame(currentFrameTime); // if called in frame, current frame time is the first
     else handle = rAF(frame);

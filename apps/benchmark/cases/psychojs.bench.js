@@ -1,32 +1,10 @@
-const detectFPS =
-  /**
-   * @param {number[]} [times]
-   * @returns {Promise<number>}
-   */
-  async (count = 20, times = []) =>
-    new Promise((resolve) => {
-      const frame = () =>
-        requestAnimationFrame((time) => {
-          if (times.length > count) {
-            const durations = times.map((t, i, arr) =>
-              i > 0 ? t - /** @type {number} */ (arr[i - 1]) : 0,
-            );
-            return resolve(
-              durations.reduce((a, b) => a + b) / durations.length,
-            );
-          }
-          times.push(time);
-          frame();
-        });
-      frame();
-    });
-
 /** @type {BenchmarkCase} */
 export default async (ctx) => {
+  const version = '2026.2.5';
   ctx.root.innerHTML = 'Loading css...';
   await ctx.load(
-    'psychojs@2025.2.1/css',
-    'https://run.pavlovia.org/demos/go_nogo/lib/psychojs-2025.2.1.css',
+    `psychojs@${version}/css`,
+    `https://lib.pavlovia.org/psychojs-${version}.css`,
   );
   ctx.root.innerHTML = 'Loading deps...';
   await ctx.load(
@@ -35,8 +13,8 @@ export default async (ctx) => {
   );
   ctx.root.innerHTML = 'Loading js...';
   await ctx.load(
-    'psychojs@2025.2.1',
-    'https://run.pavlovia.org/demos/go_nogo/lib/psychojs-2025.2.1.iife.js',
+    'psychojs@' + version,
+    `https://lib.pavlovia.org/psychojs-${version}.iife.js`,
   );
   ctx.root.innerHTML = '';
 
@@ -59,27 +37,41 @@ export default async (ctx) => {
     height: +style.fontSize.slice(0, -2),
     font: style.fontFamily,
   });
-
-  const frame_ms = await detectFPS();
   const clock = new util.Clock();
-  let st = 0;
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    app.schedule(() =>
+      clock.getTime() > 1
+        ? util.Scheduler.Event.NEXT
+        : util.Scheduler.Event.FLIP_REPEAT,
+    );
+
     const { count, duration } = ctx.config;
     for (let i = 0; i <= count; i++) {
       const text = ((i / count) * 100).toFixed(2) + '%';
       app.schedule(() => {
-        st = clock.getTime();
         stim.setText(text);
-        stim.draw();
+        stim.setAutoDraw(true);
+        clock.reset();
         ctx.onSceneStart();
         return util.Scheduler.Event.NEXT;
       });
-      app.schedule(() =>
-        1e3 * (clock.getTime() - st) <= duration - frame_ms / 2
-          ? util.Scheduler.Event.FLIP_REPEAT
-          : util.Scheduler.Event.NEXT,
-      );
+      app.schedule(() => {
+        const t = clock.getTime();
+        const frameRemains =
+          duration / 1e3 - app.window.monitorFramePeriod * 0.75;
+        if (frameRemains < 0) {
+          reject(
+            `PsychoJS window.monitorFramePeriod is too big: ${app.window.monitorFramePeriod}`,
+          );
+          return util.Scheduler.Event.QUIT;
+        }
+        if (t >= frameRemains) {
+          stim.setAutoDraw(false);
+          return util.Scheduler.Event.NEXT;
+        }
+        return util.Scheduler.Event.FLIP_REPEAT;
+      });
     }
 
     app.schedule(() => {

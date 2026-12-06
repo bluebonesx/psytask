@@ -1,10 +1,10 @@
 import { createTimer } from '@psytask/core';
 import type { PropertiesHyphen } from 'csstype';
 import type { EventInfer, Merge } from 'shared/types';
-import { mount, tags } from 'shared/utils';
+import { ERR, mount, tags } from 'shared/utils';
 
 // just for minimize
-export const { div, a, style } = tags;
+export const { div, a, style, canvas } = tags;
 
 /**
  * CSS styles builder
@@ -102,4 +102,18 @@ export const detectFPS = async (options: {
   el.remove();
   cleanup();
   return intervals;
+};
+/**
+ * Keep rAF alive
+ *
+ * @returns Frame hook
+ */
+export const createRAFKeeper = (root: HTMLElement) => {
+  const ctx = mount(
+    canvas({ width: 100, height: 100, style: 'position:fixed;top:0' }),
+    root,
+  ).getContext('2d');
+  return ctx
+    ? () => ctx.clearRect(0, 0, 1, 1)
+    : ERR('Failed to get canvas 2d context');
 };

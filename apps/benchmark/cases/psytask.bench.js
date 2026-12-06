@@ -5,23 +5,22 @@ export default async (ctx) => {
   ctx.root.innerHTML = '';
 
   const app = await createApp({ root: ctx.root });
-  const scene = app
-    .scene(
-      /** @param {{ text: string }} props */
-      (props) => {
-        const el = document.createElement('div');
-        el.className = 'psytask-center';
-        getCurrentScene().on('show', () => {
-          el.textContent = props.text;
-        });
-        return el;
-      },
-      {
-        defaultProps: { text: '' },
-        duration: ctx.config.duration,
-      },
-    )
-    .on('show', ctx.onSceneStart);
+  const scene = app.scene(
+    /** @param {{ text: string }} props */
+    (props) => {
+      const el = document.createElement('div');
+      el.className = 'psytask-center';
+      getCurrentScene().on('show', () => {
+        el.textContent = props.text;
+        ctx.onSceneStart();
+      });
+      return el;
+    },
+    {
+      defaultProps: { text: '' },
+      duration: ctx.config.duration,
+    },
+  );
 
   for (let i = 0; i <= ctx.config.count; i++) {
     await scene.show({
@@ -30,5 +29,4 @@ export default async (ctx) => {
   }
 
   app.emit('dispose');
-  scene.emit('dispose');
 };

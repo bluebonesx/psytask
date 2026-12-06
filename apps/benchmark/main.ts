@@ -12,9 +12,9 @@ const Dashboard = async () => {
   );
   const { div, button, select, option, input, label, pre, form, h2 } = van.tags;
 
-  const cases = glob('**/*.bench.js', { cwd: 'cases' })
-    .map((f) => f.replace('.bench.js', ''))
-    .sort((a, b) => (a > b ? -1 : 1));
+  const cases = glob('**/*.bench.js', { cwd: 'cases' }).map((f) =>
+    f.replace('.bench.js', ''),
+  );
   const env = await (async () => {
     const ua = navigator.userAgent;
     const browser = detect(ua);
@@ -67,7 +67,7 @@ const Dashboard = async () => {
 
   const config = reactive<BenchmarkConfig>({
     case: cases[0]!,
-    count: 1e3,
+    count: 1e2,
     duration: 1e2,
   });
   const results = (window[
@@ -159,8 +159,8 @@ const Dashboard = async () => {
           input({
             type: 'number',
             required: true,
-            min: 1,
-            step: 0.01,
+            min: 0,
+            step: 0.000001,
             value: () => config.duration,
             onchange(e) {
               const val = +(e.target as HTMLInputElement).value;
@@ -229,11 +229,11 @@ const Runner = async (hash: string) => {
     await new Promise((resolve) => {
       mount(
         tags.pre({
-          onclick() {
+          async onclick() {
             nosleep.enable();
             root.innerHTML = '';
             document.title = `Running ${config.case}...`;
-            document.documentElement.requestFullscreen();
+            await document.documentElement.requestFullscreen();
             setTimeout(resolve, 1e3);
           },
           textContent: `Config:\n${JSON.stringify(config, null, 2)}\n\nClick to start.`,
@@ -263,6 +263,7 @@ const Runner = async (hash: string) => {
       onSceneStart() {
         const { timings } = result;
         requestAnimationFrame((time) => {
+          // performance.mark('rAF timing');
           timings.length
             ? timings.push(time - timings.pop()!, time)
             : timings.push(time);
@@ -291,6 +292,7 @@ const Runner = async (hash: string) => {
   })().catch((err) => {
     console.error('Failed to run benchmark', err);
     alert(err);
+    window.close();
   });
 
   return root;

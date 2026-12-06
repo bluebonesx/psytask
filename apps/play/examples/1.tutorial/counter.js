@@ -5,7 +5,7 @@ import van from 'vanjs-core';
 const Counter = mark(
   /** @param {{ prev: number }} props */
   (props) => {
-    const cur = van.state(0); // scene 内状态
+    const cur = van.state(0);
     const ctx = getCurrentScene();
     ctx.on('show', () => (cur.val = 0));
     useEventListener(ctx.root, 'keydown', (e) => {
@@ -28,7 +28,7 @@ const Counter = mark(
 using app = await createApp({ alert_on_leave: false });
 using counter = app.scene(Counter, { defaultProps: { prev: 0 } });
 
-let prev = 0; // scene 间状态
+let prev = 0;
 while (true) {
   const data = await counter.show({ prev });
   prev = data.count;
