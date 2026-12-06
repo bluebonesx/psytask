@@ -11,8 +11,7 @@ export default async (ctx) => {
     'https://cdn.jsdelivr.net/npm/lab.js@20.2.4/+esm'
   );
   ctx.root.innerHTML = '';
-  ctx.root.style.textAlign = 'center';
-  ctx.root.style.lineHeight = '100dvh';
+  ctx.root.style = 'display:flex; align-items:center; justify-content:center;';
   const flow = new app.flow.Loop({
     el: ctx.root,
     templateParameters: Array.from(

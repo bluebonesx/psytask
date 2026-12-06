@@ -12,6 +12,7 @@
     "vanjs-ext": "catalog:"
   },
   "dependencies": {
-    "chart.js": "^4.5.1"
+    "chart.js": "^4.5.1",
+    "chartjs-plugin-zoom": "^3.0.2"
   }
 }

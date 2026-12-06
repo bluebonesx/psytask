@@ -1,5 +1,4 @@
 /// <reference lib="DOM" />
-
 import path from 'node:path';
 import {
   chromium,
@@ -13,11 +12,6 @@ import {
   type Page,
 } from 'playwright';
 import { __DEV__, __ROOT__, red, yellow } from './utils';
-
-const prefix = `http://127.0.0.1:3000` + (__DEV__ ? '/psytask' : '');
-const logLevelColors: {
-  [K in ReturnType<ConsoleMessage['type']>]?: (msg: string) => string;
-} = { error: red, warning: yellow /* info: green, log: cyan, debug: blue  */ };
 
 const browsers: { type: BrowserType; options?: LaunchOptions }[] = __DEV__
   ? [
@@ -40,28 +34,35 @@ const scripts: Record<
   (id: string, page: Page, context: BrowserContext) => Promise<void>
 > = {
   async tests(id, page) {
-    await page.locator('button').first().click();
     await page.evaluate((id: string) => {
       const target = document.querySelector('[data-test]');
-      if (!target) throw Error('Cannot find target element');
+      if (!target) throw Error('Cannot find [data-test]');
 
-      return new Promise((resolve, reject) => {
+      const p = new Promise((resolve, reject) => {
         setTimeout(() => reject(Error('timeout: 3 min')), 3 * 60 * 1e3);
         new MutationObserver((mutations) => {
           for (const m of mutations) {
             if (m.type !== 'attributes') return;
             const value = target.getAttribute(m.attributeName!);
+            if (value === 'passed') return resolve(null);
             if (value === 'failed')
-              return reject(
-                Error(`${id}: attr ${m.attributeName} is ${value}`),
+              return setTimeout(
+                () =>
+                  reject(Error(`${id}: attr ${m.attributeName} is ${value}`)),
+                1e3,
               );
-            if (value === 'passed') return resolve(0);
           }
         }).observe(target, {
           attributes: true,
           attributeFilter: ['data-test'],
         });
       });
+
+      const btn = document.querySelector('button');
+      if (!btn) throw Error('Cannot find button');
+      btn.click();
+
+      return p;
     }, id);
   },
   benchmark: (() => {
@@ -112,6 +113,10 @@ const scripts: Record<
     };
   })(),
 };
+const prefix = `http://127.0.0.1:3000` + (__DEV__ ? '/psytask' : '');
+const logLevelColors: {
+  [K in ReturnType<ConsoleMessage['type']>]?: (msg: string) => string;
+} = { error: red, warning: yellow /* info: green, log: cyan, debug: blue  */ };
 
 // main
 const scriptName = process.argv[2]?.trim();
@@ -128,7 +133,7 @@ await Promise.all(
       .on('console', async (msg) => {
         const type = msg.type();
         const typeText = logLevelColors[type]?.(`[${type.toUpperCase()}]`);
-        typeText &&
+        if (typeText)
           console.log(
             id,
             typeText,

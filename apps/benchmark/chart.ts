@@ -12,7 +12,7 @@ import {
   type ChartConfiguration,
   type ChartData,
 } from 'chart.js';
-import { IQR } from 'shared/utils';
+import zoomPlugin from 'chartjs-plugin-zoom';
 import van from 'vanjs-core';
 const { canvas, h3 } = van.tags;
 
@@ -26,9 +26,19 @@ Chart.register(
   LinearScale,
   Tooltip,
   Legend,
+  zoomPlugin,
 );
 
-const color = (i: number) => `hsl(${(i * 47) % 360},60%,50%)`;
+const zoomOptions = {
+  zoom: {
+    wheel: { enabled: true },
+    pinch: { enabled: true },
+    mode: 'x',
+  },
+  pan: { enabled: true, mode: 'x' },
+  limits: { x: { min: 'original', max: 'original' } },
+} as const;
+const color = (i: number) => `oklch(0.7 0.15 ${(i * 137.508) % 360})`;
 const CHART_CONFIGS: Record<
   string,
   {
@@ -36,94 +46,111 @@ const CHART_CONFIGS: Record<
     data(results: BenchmarkResultMap): ChartData;
   }
 > = {
-  ['Timing Distribution']: {
+  ['Timing ECDF']: {
     config: {
       type: 'line',
       options: {
+        parsing: false,
+        interaction: { mode: 'nearest', axis: 'x', intersect: false },
+        plugins: { zoom: zoomOptions },
         scales: {
           x: {
+            type: 'linear',
             title: { display: true, text: 'Duration (ms)' },
             beginAtZero: false,
           },
-          y: { title: { display: true, text: 'Count' } },
+          y: {
+            title: { display: true, text: 'Cumulative proportion' },
+            min: 0,
+            max: 1,
+          },
         },
       },
     },
     data(results) {
       const cases = Object.keys(results);
-      if (cases.length === 0) return { labels: [], datasets: [] };
-
-      const globalTimings: number[] = [];
-      const caseTimings: Record<string, number[]> = {};
-      for (const name of cases) {
-        const res = results[name]!;
-        const timings = (caseTimings[name] ??= res.timings);
-        globalTimings.push(...timings);
-      }
-      const globalN = globalTimings.length;
-      if (globalN === 0) return { labels: [], datasets: [] };
-      const globalStat = IQR(globalTimings);
-
-      const bound = {
-        lower: globalStat.Q1 - 5 * globalStat.IQR,
-        upper: globalStat.Q3 + 5 * globalStat.IQR,
-      };
-      const vaildStat = {
-        min: globalTimings.reduce(
-          (min, t) => (t < bound.lower ? min : Math.min(min, t)),
-          Infinity,
-        ),
-        max: globalTimings.reduce(
-          (max, t) => (t > bound.upper ? max : Math.max(max, t)),
-          -Infinity,
-        ),
-      };
-
-      const binWidth = 2 * globalStat.IQR * globalN ** (-1 / 3); // Freedman-Diaconis rule
-      const binCount =
-        Math.floor((vaildStat.max - vaildStat.min) / binWidth) || 1;
-
-      console.log('timing data', {
-        globalTimings,
-        binWidth,
-        binCount,
-        globalStat,
-        vaildStat,
-      });
-      const labels = [
-        '<' + bound.lower.toFixed(2),
-        ...Array.from({ length: binCount }, (_, i) =>
-          (vaildStat.min + (i + 0.5) * binWidth).toFixed(2),
-        ),
-        '>' + bound.upper.toFixed(2),
-      ];
+      if (cases.length === 0) return { datasets: [] };
       return {
-        labels,
-        datasets: cases.map((caseName, i) => {
-          const timings = caseTimings[caseName]!;
-          const counts = Array.from({ length: labels.length }, () => 0);
-          for (const t of timings) {
-            if (t < bound.lower) counts[0]!++;
-            else if (t > bound.upper) counts[binCount - 1]!++;
-            else
-              counts[
-                Math.floor(
-                  ((t - vaildStat.min) / (vaildStat.max - vaildStat.min)) *
-                    binCount,
-                )
-              ]!++;
-          }
+        datasets: cases.map((name, i) => {
+          const timings = [...results[name]!.timings].sort((a, b) => a - b);
           return {
-            label: caseName,
-            data: counts,
+            label: name,
+            data: [
+              { x: timings[0]!, y: 0 },
+              ...timings.map((x, i) => ({ x, y: (i + 1) / timings.length })),
+            ],
             borderColor: color(i),
             borderWidth: 2,
+            pointRadius: 0,
+            stepped: 'after',
           };
         }),
       };
     },
   },
-  ['Bundle Size']: {
+  ['Timing Distribution']: {
+    config: {
+      type: 'line',
+      options: {
+        parsing: false,
+        interaction: { mode: 'nearest', axis: 'x', intersect: false },
+        plugins: { zoom: zoomOptions },
+        scales: {
+          x: {
+            type: 'linear',
+            title: { display: true, text: 'Duration (ms)' },
+            ticks: { maxTicksLimit: 12 },
+          },
+          y: {
+            title: { display: true, text: 'Proportion of trials (%)' },
+            beginAtZero: true,
+          },
+        },
+      },
+    },
+    data(results) {
+      const BIN = 0.5; // ms
+      const MAX_BINS = 5000;
+      const cases = Object.keys(results);
+      const all = [
+        ...(function* () {
+          for (const name of cases)
+            for (const t of results[name]!.timings) yield t;
+        })(),
+      ];
+      if (all.length === 0) return { datasets: [] };
+
+      const min = Math.min(...all);
+      const max = Math.max(...all);
+      const binWidth = Math.max(BIN, (max - min) / MAX_BINS);
+      const start = Math.floor(min / binWidth) * binWidth;
+      const binCount = Math.floor((max - start) / binWidth) + 1;
+
+      return {
+        datasets: cases.map((name, i) => {
+          const timings = results[name]!.timings;
+          const total = timings.length || 1;
+          const counts = Array.from({ length: binCount }, () => 0);
+          for (const t of timings) {
+            counts[Math.floor((t - start) / binWidth)]!++;
+          }
+          return {
+            label: name,
+            data: counts.map((c, k) => ({
+              x: start + (k + 0.5) * binWidth,
+              y: (c / total) * 100,
+            })),
+            borderColor: color(i),
+            borderWidth: 2,
+            pointRadius: 0,
+            pointHitRadius: 8,
+            stepped: 'middle' as const,
+          };
+        }),
+      };
+    },
+  },
+  ['Loaded Size']: {
     config: {
       type: 'bar',
       options: {
@@ -193,7 +220,10 @@ const CHART_CONFIGS: Record<
 };
 export const Charts = (results: BenchmarkResultMap) =>
   Object.keys(CHART_CONFIGS).map((title) => {
-    const container = canvas({ style: 'width:100%' });
+    const container = canvas({
+      style: 'width:100%; cursor:zoom-in;',
+      ondblclick: () => chart?.resetZoom(),
+    });
     const { config, data } = CHART_CONFIGS[title]!;
     let chart: Chart | null = null;
 

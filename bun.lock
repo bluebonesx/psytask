@@ -34,6 +34,7 @@
       "version": "1.0.0",
       "dependencies": {
         "chart.js": "^4.5.1",
+        "chartjs-plugin-zoom": "^3.0.2",
       },
       "devDependencies": {
         "@psytask/components": "workspace:*",
@@ -108,7 +109,7 @@
     },
     "packages/psytask": {
       "name": "psytask",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "dependencies": {
         "@psytask/core": "workspace:~",
       },
@@ -373,6 +374,8 @@
     "character-entities": ["character-entities@2.0.2", "", {}, "sha512-shx7oQ0Awen/BRIdkjkvz54PnEEI/EjwXDSIZp86/KKdbafHh1Df/RYGBhn4hbe2+uKC9FnT5UCEdyPz3ai9hQ=="],
 
     "chart.js": ["chart.js@4.5.1", "", { "dependencies": { "@kurkle/color": "^0.3.0" } }, "sha512-GIjfiT9dbmHRiYi6Nl2yFCq7kkwdkp1W/lp2J99rX0yo9tgJGn3lKQATztIjb5tVtevcBtIdICNWqlq5+E8/Pw=="],
+
+    "chartjs-plugin-zoom": ["chartjs-plugin-zoom@3.0.2", "", { "peerDependencies": { "chart.js": ">=3.2.0" } }, "sha512-8/XCJR8zqQYm+Mqszebf0f+/iO2Y9ueuG1WysAVax7zJrkyz9cyRxnm2U0UwQF7mwqGw/+T7DdHCQYdTuXoy4Q=="],
 
     "color-convert": ["color-convert@2.0.1", "", { "dependencies": { "color-name": "~1.1.4" } }, "sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ=="],
 

@@ -9,7 +9,15 @@ import {
 import type { LooseObject } from 'shared/types';
 import { array_normalize, modify, mount } from 'shared/utils';
 import { Collector } from './collector';
-import { css, detectFPS, div, on, onPageLeave, style } from './utils';
+import {
+  createRAFKeeper,
+  css,
+  detectFPS,
+  div,
+  on,
+  onPageLeave,
+  style,
+} from './utils';
 
 // import styles
 mount(style(), document.head).innerText = `.psytask-scene{${css({
@@ -45,6 +53,7 @@ const prefix2type = {
 export class App<
   T extends { frame_ms: number } = { frame_ms: number },
 > extends EventEmitter {
+  #keep_rAF_alive: () => void;
   constructor(
     /** Root element of the app */
     public readonly root: HTMLElement,
@@ -53,6 +62,7 @@ export class App<
   ) {
     super();
     this.on('dispose', () => root.remove());
+    this.#keep_rAF_alive = createRAFKeeper(root);
   }
   /**
    * Create data collector
@@ -213,7 +223,8 @@ export class App<
                 );
         });
         scene.once('close', () => cleanups.map((fn) => fn && fn()));
-      });
+      })
+      .on('frame', this.#keep_rAF_alive);
   }
 }
 

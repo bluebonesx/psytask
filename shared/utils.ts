@@ -73,19 +73,3 @@ export const error_normalize = (err: unknown): Error =>
 export const array_normalize = <T>(e: T | T[]) => (Array.isArray(e) ? e : [e]);
 export const getter_normalize = <T>(e: T | (() => T)) =>
   typeof e === 'function' ? (e as () => T)() : e;
-
-export const IQR = (arr: number[]) => {
-  arr = [...arr].sort((a, b) => a - b);
-  const Q1_idx = arr.length / 4;
-  const Q1 = arr[Math.floor(Q1_idx)]!,
-    Q3 = arr[Math.ceil(Q1_idx * 3)]!;
-  return {
-    min: arr[0]!,
-    max: arr[arr.length - 1]!,
-    Q1,
-    Q3,
-    IQR: Q3 - Q1,
-  } as const;
-};
-export const mean = (arr: number[]) =>
-  arr.reduce((acc, val) => acc + val) / arr.length;

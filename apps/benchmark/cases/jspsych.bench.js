@@ -1,24 +1,18 @@
-const loadPlugin =
-  /**
-   * @param {string} name
-   * @param {Record<string, Promise<any>>} [cache]
-   */
-  (name, cache = {}) =>
-    (cache[name] ??= import(
-      `https://cdn.jsdelivr.net/npm/@jspsych/plugin-${name}/+esm`
-    ).then((m) => m.default));
-
 /** @type {BenchmarkCase} */
 export default async (ctx) => {
   ctx.root.innerHTML = 'Loading css...';
   await ctx.load(
-    'jspsych@8.2.0/css',
-    'https://cdn.jsdelivr.net/npm/jspsych@8.2.0/css/jspsych.css',
+    'jspsych@8.2.3/css',
+    'https://cdn.jsdelivr.net/npm/jspsych@8.2.3/css/jspsych.css',
   );
   ctx.root.innerHTML = 'Loading js...';
   const { initJsPsych } = await import(
     //@ts-expect-error external module
-    'https://cdn.jsdelivr.net/npm/jspsych@8.2.0/+esm'
+    'https://cdn.jsdelivr.net/npm/jspsych@8.2.3/+esm'
+  );
+  const { default: htmlKeyboardResponse } = await import(
+    //@ts-expect-error external module
+    `https://cdn.jsdelivr.net/npm/@jspsych/plugin-html-keyboard-response@2.2.0/+esm`
   );
   ctx.root.innerHTML = '';
 
@@ -33,7 +27,7 @@ export default async (ctx) => {
       ),
       timeline: [
         {
-          type: await loadPlugin('html-keyboard-response'),
+          type: htmlKeyboardResponse,
           stimulus: app.timelineVariable('text'),
           choices: 'NO_KEYS',
           trial_duration: ctx.config.duration,
