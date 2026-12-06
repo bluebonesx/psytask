@@ -52,9 +52,9 @@ export class Collector<T extends LooseObject> extends EventEmitter<{
    *
    * ```ts
    * Collector.serializers['md'] = {
-   *   head: (row) => '', // generate header from the first row
+   *   header: (row) => '', // generate header from the first row
    *   body: (row) => '', // generate body from each row
-   *   tail: () => '', // generate footer
+   *   footer: () => '', // generate footer
    * };
    * using dc = new Collector('data.md'); // now you can save to Markdown file
    * ```

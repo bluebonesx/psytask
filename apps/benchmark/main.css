@@ -23,13 +23,14 @@
     height: 100%;
   }
 }
-#root {
+#root,
+.jspsych-display-element {
   color: #fff;
   background: #000;
 
-  font-family: monospace;
-  font-size: 2rem;
-  line-height: 1;
+  font-family: monospace !important;
+  font-size: 2rem !important;
+  line-height: 1 !important;
 
   margin: 0;
   padding: 0;

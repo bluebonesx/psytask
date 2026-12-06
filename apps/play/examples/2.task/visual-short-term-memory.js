@@ -1,6 +1,11 @@
-import { adapter, VirtualChinrest } from '@psytask/components';
+import {
+  mark,
+  useEventListener,
+  useSceneData,
+  VirtualChinrest,
+} from '@psytask/components';
 import { jsPsychStim } from '@psytask/jspsych';
-import { createApp, css, getCurrentScene, on, StairCase } from 'psytask';
+import { createApp, css, getCurrentScene, StairCase } from 'psytask';
 import van from 'vanjs-core';
 import { list, reactive, replace } from 'vanjs-ext';
 
@@ -12,22 +17,23 @@ using dc = app
   .on('add', console.log);
 
 using simpleText = app.scene(
-  /** @param {{ content: string }} props */
-  (props) =>
-    div(
-      {
-        class: 'psytask-center',
-        style: css({ margin: '0 4rem', 'font-size': '1rem' }),
-      },
-      () => props.content,
-    ),
-  { adapter, defaultProps: { content: '' } },
+  mark(
+    /** @param {{ content: string }} props */
+    (props) =>
+      div(
+        {
+          class: 'psytask-center',
+          style: css({ margin: '0 4rem', 'font-size': '1rem' }),
+        },
+        () => props.content,
+      ),
+  ),
+  { defaultProps: { content: '' } },
 );
 
 // show load progress
 simpleText.show({ content: 'Loading...' });
 using survey = app.scene(jsPsychStim, {
-  adapter,
   defaultProps: {
     type: await import(
       //@ts-expect-error external module
@@ -60,78 +66,79 @@ using survey = app.scene(jsPsychStim, {
 using chinrest = app.scene(VirtualChinrest, { defaultProps: {} });
 /** @typedef {{ pos: [number, number]; color: string; size: number }} BoxParams */
 using boxes = app.scene(
-  /** @param {{ params: BoxParams[]; target_index?: number }} props */
-  (props) => {
-    /** @type {{ response: boolean; response_time: number }} */
-    let data;
-    const ctx = getCurrentScene();
-    ctx.on(
-      'dispose',
-      on(ctx.root, 'keydown', (e) => {
+  mark(
+    /** @param {{ params: BoxParams[]; target_index?: number }} props */
+    (props) => {
+      const data = useSceneData(() => ({
+        response: false,
+        response_time: NaN,
+      }));
+      const ctx = getCurrentScene();
+      useEventListener(ctx.root, 'keydown', (e) => {
         if (props.target_index == null) return;
         if (e.key === 'f') {
-          data = { response: true, response_time: e.timeStamp };
+          data.set({ response: true, response_time: e.timeStamp });
           ctx.close();
           return;
         }
         if (e.key === 'j') {
-          data = { response: false, response_time: e.timeStamp };
+          data.set({ response: false, response_time: e.timeStamp });
           ctx.close();
           return;
         }
-      }),
-    );
+      });
 
-    /** @type {BoxParams[]} */
-    const boxParams = reactive([]);
-    van.derive(() => replace(boxParams, props.params));
+      /** @type {BoxParams[]} */
+      const boxParams = reactive([]);
+      van.derive(() => replace(boxParams, props.params));
 
-    const targetParams = van.derive(
-      () => props.target_index != null && props.params[props.target_index],
-    );
-    return {
-      node: div(
-        // cue frame
-        div({
-          hidden: () => !targetParams.val,
-          style: () => {
-            const borderSize = 3;
-            const sharedStyle = css({
-              position: 'absolute',
-              border: borderSize + 'px solid #000',
-            });
-            const p = targetParams.val;
-            if (!p) return sharedStyle;
-            const diff = 0.5 * p.size;
-            return (
-              sharedStyle +
-              css({
-                'box-sizing': 'border-box',
-                width: diff + p.size + 'px',
-                height: diff + p.size + 'px',
-                transform: `translate(${p.pos[0] - diff / 2}px, ${p.pos[1] - diff / 2}px)`,
-              })
-            );
-          },
-        }),
-        // boxes
-        list(div, boxParams, (p) =>
+      const targetParams = van.derive(
+        () => props.target_index != null && props.params[props.target_index],
+      );
+      return {
+        node: div(
+          // cue frame
           div({
-            style: () =>
-              css({
+            hidden: () => !targetParams.val,
+            style: () => {
+              const borderSize = 3;
+              const sharedStyle = css({
                 position: 'absolute',
-                width: `${p.val.size}px`,
-                height: `${p.val.size}px`,
-                'background-color': p.val.color,
-                transform: `translate(${p.val.pos[0]}px, ${p.val.pos[1]}px)`,
-              }),
+                border: borderSize + 'px solid #000',
+              });
+              const p = targetParams.val;
+              if (!p) return sharedStyle;
+              const diff = 0.5 * p.size;
+              return (
+                sharedStyle +
+                css({
+                  'box-sizing': 'border-box',
+                  width: diff + p.size + 'px',
+                  height: diff + p.size + 'px',
+                  transform: `translate(${p.pos[0] - diff / 2}px, ${p.pos[1] - diff / 2}px)`,
+                })
+              );
+            },
           }),
+          // boxes
+          list(div, boxParams, (p) =>
+            div({
+              style: () =>
+                css({
+                  position: 'absolute',
+                  width: `${p.val.size}px`,
+                  height: `${p.val.size}px`,
+                  'background-color': p.val.color,
+                  transform: `translate(${p.val.pos[0]}px, ${p.val.pos[1]}px)`,
+                }),
+            }),
+          ),
         ),
-      ),
-      data: () => data,
-    };
-  },
-  { adapter, defaultProps: { params: [] } },
+        data: data.get,
+      };
+    },
+  ),
+  { defaultProps: { params: [] } },
 );
 simpleText.close();
 

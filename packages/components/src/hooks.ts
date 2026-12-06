@@ -1,11 +1,59 @@
 import { getCurrentScene, on } from 'psytask';
+import type { EventInfer, LooseObject } from 'shared/types';
 import { ERR, error_normalize, modify } from 'shared/utils';
 import van, { type State } from 'vanjs-core';
-import { calc, noreactive, reactive } from 'vanjs-ext';
+import { noreactive, reactive } from 'vanjs-ext';
 
+/**
+ * Add listener on `show` and cleanup on `close`
+ *
+ * @example
+ *
+ * Basic usage
+ *
+ * ```ts
+ * const Comp = (props: {}) => {
+ *   useEventListener(document, 'keydown', (e) => {});
+ *   return '';
+ * };
+ * ```
+ */
+export const useEventListener: EventInfer<void> = (...e) => {
+  const ctx = getCurrentScene().on('show', () => ctx.once('close', on(...e)));
+};
+/**
+ * Reset data on `show`
+ *
+ * @example
+ *
+ * Basic usage
+ *
+ * ```ts
+ * const Comp = (props: {}) => {
+ *   const data = useSceneData(() => ({ count: 0, key: '' }));
+ *   useEventListener(document, 'keydown', (e) => {
+ *     data.set({ key: e.key });
+ *     data.get().count++;
+ *   });
+ *   return { node: '', data: data.get };
+ * };
+ * ```
+ */
+export const useSceneData = <T extends LooseObject>(defaults: () => T) => {
+  let data: T;
+  getCurrentScene().on('show', () => (data = defaults()));
+  return {
+    set: (patch: Partial<T>): T => modify(data, patch),
+    get: () => data,
+  };
+};
+
+let dpr: State<number>;
 /** {@link devicePixelRatio} */
 export const useDevicePixelRatio = () => {
-  const dpr = van.state(devicePixelRatio);
+  if (dpr) return dpr;
+
+  dpr = van.state(devicePixelRatio);
   let cleanup: () => void;
   van.derive(() => {
     cleanup?.();
@@ -15,23 +63,7 @@ export const useDevicePixelRatio = () => {
       () => (dpr.val = devicePixelRatio),
     );
   });
-  getCurrentScene().on('dispose', () => cleanup());
   return dpr;
-};
-/** {@link window.innerWidth} */
-export const useWindowPhysicalPix = (dpr: State<number>) => {
-  const store = reactive({
-    width: calc(() => innerWidth * dpr.val),
-    height: calc(() => innerHeight * dpr.val),
-  });
-  getCurrentScene().on(
-    'dispose',
-    on(window, 'resize', () => {
-      store.width = innerWidth * dpr.val;
-      store.height = innerHeight * dpr.val;
-    }),
-  );
-  return store;
 };
 
 type MaybeGetter<T> = T | (() => T);

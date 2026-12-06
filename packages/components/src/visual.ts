@@ -1,12 +1,18 @@
-import { css, defaultProps, getCurrentScene, on, Scene } from 'psytask';
+import {
+  css,
+  defaultProps,
+  getCurrentScene,
+  instantiateComponent,
+  Scene,
+} from 'psytask';
 import type { LooseObject } from 'shared/types';
 import { ERR, modify, mount } from 'shared/utils';
 import van from 'vanjs-core';
-import { list, noreactive, reactive } from 'vanjs-ext';
-import { adapter } from './adapter';
-import { useDevicePixelRatio } from './hooks';
+import { list, reactive } from 'vanjs-ext';
+import { useDevicePixelRatio, useEventListener } from './hooks';
+import { mark } from './reactive';
 
-const { canvas, div, input, label, h2: h2, span, button, form } = van.tags;
+const { canvas, div, input, label, h2, span, button, form } = van.tags;
 const { PI, sin, cos, tan } = Math; // just for minimize
 
 /**
@@ -18,7 +24,7 @@ const { PI, sin, cos, tan } = Math; // just for minimize
  *
  * ```ts
  * const bitmap = await window.createImageBitmap(
- *   await (await fetch('https://picsum.photos/200/300')).blob(),
+ *   await (await fetch('https://picsum.photos/200')).blob(),
  * );
  * using image = app.scene(ImageStim, {
  *   defaultProps: { image: bitmap },
@@ -42,14 +48,14 @@ const { PI, sin, cos, tan } = Math; // just for minimize
  * });
  * ```
  */
-export const ImageStim = adapter.mark(
+export const ImageStim = mark(
   (props: {
     image?: ImageBitmap | ImageData;
     draw?(ctx: CanvasRenderingContext2D): void;
   }) => {
     const el = canvas();
     const canvasContext = el.getContext('2d');
-    if (!canvasContext) throw ERR('Failed to get canvas 2d context');
+    if (!canvasContext) return ERR('Failed to get canvas 2d context');
 
     van.derive(() => {
       canvasContext.clearRect(0, 0, el.width, el.height);
@@ -81,18 +87,18 @@ type RGB255 = [R: number, G: number, B: number];
  * ```ts
  * using grating = app.scene(Grating, {
  *   defaultProps: {
- *     type: 'sin',
- *     size: [200, 200],
- *     sf: 0.05,
+ *     type: Math.sin,
+ *     size: 200,
+ *     sf: 0.03,
  *     ori: Math.PI / 4,
  *     phase: 0,
- *     color: [255, 255, 255],
- *     mask: GaussianMask(0.3),
+ *     color: [0, 0, 0],
+ *     mask: (x, y) => Math.exp(-(x ** 2 + y ** 2) / 2 / 0.3 ** 2),
  *   },
  * });
  * ```
  */
-export const Grating = adapter.mark(
+export const Grating = mark(
   (props: {
     /** Convert radians (-Inf, Inf) to amplitude [-1, 1] */
     type: (x: number) => number;
@@ -109,7 +115,7 @@ export const Grating = adapter.mark(
     /** Convert coordinates [-1, 1] to opacity [0, 1] */
     mask?: (x: number, y: number) => number;
   }) => {
-    const { props: image_props, nodes } = adapter.render(ImageStim, {});
+    const { props: imageProps, nodes } = instantiateComponent(ImageStim, {});
     van.derive(() => {
       const p = { ori: 0, phase: 0, color: [0, 0, 0] as const, ...props };
       const [w, h] = typeof p.size === 'number' ? [p.size, p.size] : p.size;
@@ -152,12 +158,11 @@ export const Grating = adapter.mark(
         }
       }
 
-      image_props.image = noreactive(imageData);
+      imageProps.image = imageData;
     });
     return nodes;
   },
 );
-// TODO: Noise
 
 const NumberField = <
   T extends LooseObject,
@@ -220,7 +225,7 @@ const Triangles = (color: string, size = 6) =>
  * }
  * ```
  */
-export const PhysicalWidthDetector = adapter.mark(
+export const PhysicalWidthDetector = mark(
   (props: {
     line_distance_pix?: number;
     i18n?: Record<
@@ -264,17 +269,13 @@ Or, input the pixels per centimeter (pix/cm) directly if you know.`,
     );
 
     let sx = 0; // start x, no drag if 0
-    const ctx = getCurrentScene().on('show', () => {
-      const cleanups = [
-        on(ctx.root, 'pointerup', () => (sx = 0)),
-        on(
-          ctx.root,
-          'pointermove',
-          (e) => sx && (state.line_distance_pix = (e.clientX - sx) * dpr.val),
-        ),
-      ];
-      ctx.once('close', () => cleanups.map((fn) => fn()));
-    });
+    const ctx = getCurrentScene();
+    useEventListener(ctx.root, 'pointerup', () => (sx = 0));
+    useEventListener(
+      ctx.root,
+      'pointermove',
+      (e) => sx && (state.line_distance_pix = (e.clientX - sx) * dpr.val),
+    );
 
     return {
       node: form(
@@ -344,7 +345,7 @@ Or, input the pixels per centimeter (pix/cm) directly if you know.`,
  * }
  * ```
  */
-export const ViewDistanceDetector = adapter.mark(
+export const ViewDistanceDetector = mark(
   (props: {
     pix_per_cm: number;
     /** @default 13.5 */
@@ -638,10 +639,7 @@ export const VirtualChinrest = modify(
     },
     /** Set previous data */
     set(data: ReturnType<typeof VirtualChinrest.get>) {
-      localStorage.setItem(
-        VirtualChinrest.key,
-        JSON.stringify(data /* , null, 2 */),
-      );
+      localStorage.setItem(VirtualChinrest.key, JSON.stringify(data));
     },
   } as const,
 );

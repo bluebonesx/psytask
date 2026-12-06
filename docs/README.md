@@ -21,7 +21,7 @@ docs cover **why the code is the way it is** and the domain model.
 - **PsyTask** = a _very small_ framework (published `psytask` bundle ≈ 5 KB
   minified / 3 KB gzipped) for building browser psychology experiments.
   The selling points vs jsPsych/lab.js/psychoJS: bundle size, timing precision,
-  and freedom of UI (any reactive UI lib via adapters).
+  and freedom of UI (any reactive UI lib, bound per component with `mark`).
 - **A task is a list of Scenes.** Each Scene is created once
   (`app.scene(Component, options)`), then shown repeatedly
   (`await scene.show(patchProps)`). `show()` displays the scene, waits until a

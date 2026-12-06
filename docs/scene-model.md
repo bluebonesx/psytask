@@ -28,9 +28,13 @@ Following the README, a Component is a function Props→Node(s) or
 - Return `NodeLike` (string | Node) or an array; they get appended to the
   scene root.
 - Or return `{ node, data: () => D }` where `D` is the per-show data.
-- **Called exactly once** (at scene construction, via `adapter.render`). All
-  subsequent display changes must come from *reactivity* on `props` or from
+- **Called exactly once** (at scene construction, via `instantiateComponent`).
+  All subsequent display changes must come from *reactivity* on `props` or from
   scene event hooks registered with `getCurrentScene()`.
+- Props are reactive **only if the component declares a reactivity system**
+  via `ReactiveSymbol` (`@psytask/components`' `mark` binds the shallow VanJS
+  proxy). Unmarked components receive a plain copy of `defaultProps` and must
+  update the DOM from `ctx.on('show')`.
 - `getCurrentScene()` is only valid synchronously in the component body.
   Calling it inside event handlers/async closures throws
   (verified by tests "nested usage" / "outside usage").
@@ -185,8 +189,9 @@ replacement from a **copy** (input array never mutated); without replacement
 + `sample > len` throws; `sample` defaults to `candidates.length`.
 
 `StairCase({ start, step, up, down, reversals, trials?, min?, max? })`:
-- Yields the current value; **requires a boolean** `response(correct)` per
-  trial (anything else throws).
+- Yields the current value; **requires a response** per trial —
+  `response(correct)` throws only on `null`/`undefined`; any other value is
+  recorded and used for the reversal comparison.
 - Before the *first reversal*: plain 1-down-1-up on each response.
 - After: a value changes only after **`down` consecutive correct responses at
   the same value** (decrease) or **`up` consecutive incorrect responses at the

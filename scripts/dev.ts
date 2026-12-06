@@ -43,36 +43,43 @@ const listen = async (proj: (typeof projects)[number]) => {
     watchedItems.add('main.css');
   }
 
+  // console.log(watchedItems);
   for (const item of watchedItems)
     (async () => {
       const itempath = path.join(proj.path, item);
       if (!(await fs.exists(itempath))) return;
-      for await (const e of fs.watch(itempath)) {
-        if (e.filename && !/^\d+$|~$/.test(e.filename)) {
-          onChanged(e, itempath, proj);
-        }
+      for await (const e of fs.watch(itempath, { recursive: true })) {
+        // console.log(e.eventType, e.filename);
+        if (e.filename) onChanged(e, itempath, proj);
       }
     })();
 };
 const createRouteHandler = async (root: string) => {
   const projs = projects.filter((e) => e.root === root);
-  return async ({ item, file }: { item: string; file: string }) => {
-    const proj = projs.find((e) => e.name === item);
+  return async (params: { item: string; file: string }) => {
+    // console.log(params);
+    const proj = projs.find((e) => e.name === params.item);
     if (!proj)
-      return new Response(`Items: ${projs.map((e) => e.name).join(', ')}`, {
-        status: 404,
-      });
+      return new Response(
+        `Items: ${projs.map((e) => e.name).join(', ')}, but got ${params.item}`,
+        {
+          status: 404,
+        },
+      );
     if (!listened.has(proj.name)) {
       listened.add(proj.name);
       await listen(proj);
     }
 
     const distPath = path.join(proj.path, 'dist');
-    const filepath = path.join(distPath, file);
+    const filepath = path.join(distPath, params.file);
     if (await fs.exists(filepath)) return new Response(Bun.file(filepath));
-    return new Response(`Files: ${(await fs.readdir(distPath)).join(', ')}`, {
-      status: 404,
-    });
+    return new Response(
+      `Files: ${(await fs.readdir(distPath)).join(', ')}, but got ${params.file}`,
+      {
+        status: 404,
+      },
+    );
   };
 };
 
@@ -80,6 +87,8 @@ const createRouteHandler = async (root: string) => {
 const appHandler = await createRouteHandler('apps');
 const pkgHandler = await createRouteHandler('packages');
 const prefix = '/psytask';
+const extractFilepath = (req: Request, offset: number) =>
+  new URL(req.url).pathname.slice(prefix.length + offset);
 const server = Bun.serve({
   port: 3000,
   hostname: '0.0.0.0',
@@ -109,8 +118,16 @@ const server = Bun.serve({
       ),
     [`${prefix}/:item/`]: (req) =>
       appHandler({ item: req.params.item, file: 'index.html' }),
-    [`${prefix}/:item/:file`]: (req) => appHandler(req.params),
-    [`${prefix}/public/:item/:file`]: (req) => pkgHandler(req.params),
+    [`${prefix}/:item/*`]: (req) =>
+      appHandler({
+        item: req.params.item,
+        file: extractFilepath(req, req.params.item.length + 2),
+      }),
+    [`${prefix}/public/:item/*`]: (req) =>
+      pkgHandler({
+        item: req.params.item,
+        file: extractFilepath(req, req.params.item.length + 9),
+      }),
   },
   fetch: (req) => new Response('Not Found', { status: 404 }),
 });

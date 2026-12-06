@@ -2,8 +2,8 @@ import { css, defaultProps, getCurrentScene, type NodeLike } from 'psytask';
 import { array_normalize, error_normalize } from 'shared/utils';
 import van from 'vanjs-core';
 import { list, reactive, replace } from 'vanjs-ext';
-import { adapter } from './adapter';
 import { useFetch } from './hooks';
+import { mark } from './reactive';
 
 const { li, ul } = van.tags;
 
@@ -81,12 +81,12 @@ const LoaderList = (resources: Resource[]) =>
  *   defaultProps: {
  *     urls: {},
  *     children: (resources) =>
- *       div(() => JSON.stringfy(resources, null, 2)),
+ *       div(() => JSON.stringify(resources, null, 2)),
  *   },
  * });
  * ```
  */
-export const Loader = adapter.mark(
+export const Loader = mark(
   <
     const T extends { readonly [k: string]: string } | readonly string[],
   >(props: {

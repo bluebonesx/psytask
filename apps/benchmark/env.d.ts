@@ -18,7 +18,7 @@ type BenchmarkCase = {
       url: `${string}.${'mjs' | 'js' | 'css'}`,
       create?: (text: string) => HTMLElement,
     ) => Promise<void>;
-    onDraw(): void;
+    onSceneStart(): void;
   }): Promise<void>;
 };
 

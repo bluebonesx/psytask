@@ -1,12 +1,13 @@
 import {
-  adapter,
-  useDevicePixelRatio,
-  useWindowPhysicalPix,
+  mark,
+  useEventListener,
+  useSceneData,
   VirtualChinrest,
 } from '@psytask/components';
 import { jsPsychStim } from '@psytask/jspsych';
-import { createApp, css, getCurrentScene, on, StairCase } from 'psytask';
+import { createApp, css, getCurrentScene, StairCase } from 'psytask';
 import van from 'vanjs-core';
+import { reactive } from 'vanjs-ext';
 
 const { b, div, span } = van.tags;
 
@@ -16,22 +17,23 @@ using dc = app
   .on('add', console.log);
 
 using simpleText = app.scene(
-  /** @param {{ content: string }} props */
-  (props) =>
-    div(
-      {
-        class: 'psytask-center',
-        style: css({ margin: '0 4rem', 'font-size': '1rem' }),
-      },
-      () => props.content,
-    ),
-  { adapter, defaultProps: { content: '' } },
+  mark(
+    /** @param {{ content: string }} props */
+    (props) =>
+      div(
+        {
+          class: 'psytask-center',
+          style: css({ margin: '0 4rem', 'font-size': '1rem' }),
+        },
+        () => props.content,
+      ),
+  ),
+  { defaultProps: { content: '' } },
 );
 
 // show load progress
 simpleText.show({ content: 'Loading...' });
 using survey = app.scene(jsPsychStim, {
-  adapter,
   defaultProps: {
     type: await import(
       //@ts-expect-error external module
@@ -89,139 +91,132 @@ const opts =
 
 // create objects scene with deg2csspix available
 using objects = app.scene(
-  /**
-   * @param {{
-   *   deg_pre_sec: number;
-   *   indexes: boolean;
-   *   space: boolean;
-   *   object: boolean;
-   * }} props
-   */
-  (props) => {
-    const size = van.derive(() => deg2csspix(opts.object_size));
-    const dpr = useDevicePixelRatio();
-    const win_wh = useWindowPhysicalPix(dpr);
-    const boundary_wh = van.derive(
-      () =>
-        /** @type {const} */ ([
-          win_wh.width / dpr.val - size.val,
-          win_wh.height / dpr.val - size.val,
-        ]),
-    );
-    const csspix_pre_frame = van.derive(
-      () => deg2csspix(props.deg_pre_sec) * app.data.frame_ms * 1e-3,
-    );
+  mark(
+    /**
+     * @param {{
+     *   deg_pre_sec: number;
+     *   indexes: boolean;
+     *   space: boolean;
+     *   object: boolean;
+     * }} props
+     */
+    (props) => {
+      const size = van.derive(() => deg2csspix(opts.object_size));
+      const win_size = reactive({ w: innerWidth, h: innerHeight });
+      useEventListener(window, 'resize', () => {
+        win_size.w = innerWidth;
+        win_size.h = innerHeight;
+      });
+      const boundary_wh = van.derive(
+        () =>
+          /** @type {const} */ ([win_size.w - size.val, win_size.h - size.val]),
+      );
+      const csspix_pre_frame = van.derive(
+        () => deg2csspix(props.deg_pre_sec) * app.data.frame_ms * 1e-3,
+      );
 
-    const data = {
-      response_indexes: /** @type {Set<number>} */ (new Set()),
-      response_time: 0,
-    };
-    const objSharedStyle = css({
-      position: 'absolute',
-      'border-radius': '50%',
-      'text-align': 'center',
-      'font-size': '2rem',
-    });
-    const objects = Array.from({ length: opts.object_num }, (_, i) => {
-      const rad = Math.floor(Math.random() * 2 * Math.PI);
-      return {
-        obj: span(
-          {
-            'data-index': i,
-            'data-selected': false,
-            style() {
-              const sizePx = size.val + 'px';
-              return (
-                objSharedStyle +
-                css({ width: sizePx, height: sizePx, 'line-height': sizePx })
-              );
+      const data = useSceneData(() => ({
+        response_indexes: /** @type {Set<number>} */ (new Set()),
+        response_time: NaN,
+      }));
+      const objSharedStyle = css({
+        position: 'absolute',
+        'border-radius': '50%',
+        'text-align': 'center',
+        'font-size': '2rem',
+      });
+      const objects = Array.from({ length: opts.object_num }, (_, i) => {
+        const rad = Math.floor(Math.random() * 2 * Math.PI);
+        return {
+          obj: span(
+            {
+              'data-index': i,
+              'data-selected': false,
+              style() {
+                const sizePx = size.val + 'px';
+                return (
+                  objSharedStyle +
+                  css({ width: sizePx, height: sizePx, 'line-height': sizePx })
+                );
+              },
             },
-          },
-          b({ hidden: () => !props.indexes }, i),
-        ),
-        vel: /** @type {[number, number]} */ ([Math.cos(rad), Math.sin(rad)]),
-        pos: /** @type {[number, number]} */ (
-          boundary_wh.val.map((v) => Math.floor(Math.random() * v))
-        ),
-      };
-    });
+            b({ hidden: () => !props.indexes }, i),
+          ),
+          vel: /** @type {[number, number]} */ ([Math.cos(rad), Math.sin(rad)]),
+          pos: /** @type {[number, number]} */ (
+            boundary_wh.val.map((v) => Math.floor(Math.random() * v))
+          ),
+        };
+      });
 
-    const ctx = getCurrentScene();
-    const cleanups = [
-      on(ctx.root, 'pointerup', (e) => {
+      const ctx = getCurrentScene()
+        .on('show', () => {
+          objects.map(({ obj }) => (obj.style.background = '#000'));
+        })
+        .on('frame', () => {
+          for (const handle of objects) {
+            if (csspix_pre_frame.val) {
+              const [w, h] = boundary_wh.val;
+
+              if (handle.pos[0] > w) {
+                handle.pos[0] = w;
+                handle.vel[0] *= -1;
+              } else if (handle.pos[0] < 0) {
+                handle.pos[0] = 0;
+                handle.vel[0] *= -1;
+              } else {
+                handle.pos[0] += handle.vel[0] * csspix_pre_frame.val;
+              }
+
+              if (handle.pos[1] > h) {
+                handle.pos[1] = h;
+                handle.vel[1] *= -1;
+              } else if (handle.pos[1] < 0) {
+                handle.pos[1] = 0;
+                handle.vel[1] *= -1;
+              } else {
+                handle.pos[1] += handle.vel[1] * csspix_pre_frame.val;
+              }
+            }
+            // update position
+            handle.obj.style.transform = `translate(${handle.pos[0]}px, ${handle.pos[1]}px)`;
+          }
+        });
+      useEventListener(ctx.root, 'pointerup', (e) => {
         const el = e.target;
         if (!el || !(el instanceof HTMLSpanElement)) {
           if (props.space) {
             // click space to finish
-            data.response_time = e.timeStamp;
+            data.set({ response_time: e.timeStamp });
             ctx.close();
           }
         } else if (props.object) {
           // click object to select/deselect
+          const { response_indexes } = data.get();
           if (el.dataset.selected === 'true') {
             el.dataset.selected = 'false';
             el.style.background = '#000';
-            data.response_indexes.delete(
+            response_indexes.delete(
               +(/** @type {string} */ (el.dataset.index)),
             );
           } else {
             el.dataset.selected = 'true';
             el.style.background = '#8f8';
-            data.response_indexes.add(
-              +(/** @type {string} */ (el.dataset.index)),
-            );
+            response_indexes.add(+(/** @type {string} */ (el.dataset.index)));
           }
         }
-      }),
-    ];
+      });
 
-    ctx
-      .on('show', () => {
-        data.response_indexes.clear();
-        data.response_time = NaN;
-        objects.map(({ obj }) => (obj.style.background = '#000'));
-      })
-      .on('frame', () => {
-        for (const handle of objects) {
-          if (csspix_pre_frame.val) {
-            const [w, h] = boundary_wh.val;
-
-            if (handle.pos[0] > w) {
-              handle.pos[0] = w;
-              handle.vel[0] *= -1;
-            } else if (handle.pos[0] < 0) {
-              handle.pos[0] = 0;
-              handle.vel[0] *= -1;
-            } else {
-              handle.pos[0] += handle.vel[0] * csspix_pre_frame.val;
-            }
-
-            if (handle.pos[1] > h) {
-              handle.pos[1] = h;
-              handle.vel[1] *= -1;
-            } else if (handle.pos[1] < 0) {
-              handle.pos[1] = 0;
-              handle.vel[1] *= -1;
-            } else {
-              handle.pos[1] += handle.vel[1] * csspix_pre_frame.val;
-            }
-          }
-          // update position
-          handle.obj.style.transform = `translate(${handle.pos[0]}px, ${handle.pos[1]}px)`;
-        }
-      })
-      .on('dispose', () => cleanups.map((f) => f()));
-
-    return {
-      node: div(
-        { style: css({ position: 'relative', color: '#fff' }) },
-        ...objects.map((e) => e.obj),
-      ),
-      data: () => data,
-    };
-  },
+      return {
+        node: div(
+          { style: css({ position: 'relative', color: '#fff' }) },
+          ...objects.map((e) => e.obj),
+        ),
+        data: data.get,
+      };
+    },
+  ),
   {
-    adapter,
     defaultProps: {
       deg_pre_sec: 0,
       indexes: false,

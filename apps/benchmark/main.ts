@@ -109,7 +109,6 @@ const Dashboard = async () => {
   return div(
     { id: 'app' },
     div(
-      { open: true },
       h2(
         'Config',
         button(
@@ -172,7 +171,6 @@ const Dashboard = async () => {
       ),
     ),
     div(
-      { open: true },
       h2(
         'Results',
         button(
@@ -235,6 +233,7 @@ const Runner = async (hash: string) => {
             nosleep.enable();
             root.innerHTML = '';
             document.title = `Running ${config.case}...`;
+            document.documentElement.requestFullscreen();
             setTimeout(resolve, 1e3);
           },
           textContent: `Config:\n${JSON.stringify(config, null, 2)}\n\nClick to start.`,
@@ -261,7 +260,7 @@ const Runner = async (hash: string) => {
             : tags.script({ textContent: text }),
         );
       },
-      onDraw() {
+      onSceneStart() {
         const { timings } = result;
         requestAnimationFrame((time) => {
           timings.length

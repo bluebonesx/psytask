@@ -34,19 +34,25 @@ const warnMissingKey = <T extends object>(
  * Basic usage
  *
  * ```ts
- * using scene = app.scene(jsPsychStim, {
- *   defaultProps: {
- *     type: (
- *       await import('https://cdn.jsdelivr.net/npm/@jspsych/plugin-survey/+esm')
- *     ).default,
- *     stimulus: 'default',
- *     choices: ['f', 'j'],
+ * using scene = app.scene(jsPsychStim, { defaultProps: {} });
+ * const { response } = await scene.show({
+ *   type: (
+ *     await import('https://cdn.jsdelivr.net/npm/@jspsych/plugin-survey/+esm')
+ *   ).default,
+ *   survey_json: {
+ *     elements: [
+ *       {
+ *         name: 'name',
+ *         title: 'subject name',
+ *         type: 'text',
+ *         isRequired: true,
+ *       },
+ *     ],
  *   },
  * });
- * await scene.show({ stimulus: 'new' }); // change stimulus
  * ```
  */
-export const jsPsychStim = ((props: TrialType<PluginInfo>) => {
+export const jsPsychStim = ((props: Partial<TrialType<PluginInfo>>) => {
   let data: LooseObject;
 
   // create jsPsych DOM
@@ -121,17 +127,14 @@ export const jsPsychStim = ((props: TrialType<PluginInfo>) => {
           `jsPsych.${key.toString()} is not supported, only supports: ${Object.keys(mock_jsPsych).join(', ')}`,
       ),
     );
-    const trial_data = await plugin.trial(content, trial, () =>
-      trial.on_load?.(),
+    const trial_data = await plugin.trial(
+      content,
+      trial as { type: typeof Plugin },
+      () => trial.on_load?.(),
     );
-    trial_data && close(trial, trial_data);
+    if (trial_data) close(trial, trial_data);
   };
-  update({ ...props });
-
-  ctx.on('show', () => {
-    Object.keys(props).some((k) => ctx.options.defaultProps[k] !== props[k]) &&
-      update({ ...props });
-  });
+  ctx.on('show', () => update({ ...props }));
 
   return { node: root, data: () => data };
 }) satisfies Component;

@@ -1,6 +1,6 @@
 import { createTimer } from '@psytask/core';
 import type { PropertiesHyphen } from 'csstype';
-import type { Merge } from 'shared/types';
+import type { EventInfer, Merge } from 'shared/types';
 import { mount, tags } from 'shared/utils';
 
 // just for minimize
@@ -21,9 +21,6 @@ export const { div, a, style } = tags;
 export const css = (obj: PropertiesHyphen) =>
   Object.entries(obj).reduce((acc, [key, val]) => acc + `${key}:${val};`, '');
 
-type EventType<T extends EventTarget, U = keyof T> = U extends `on${infer K}`
-  ? K
-  : never;
 /**
  * Add event listener and return cleanup function
  *
@@ -35,19 +32,7 @@ type EventType<T extends EventTarget, U = keyof T> = U extends `on${infer K}`
  * const cleanup = on(window, 'resize', (e) => {});
  * ```
  */
-export const on = <T extends EventTarget, K extends EventType<T>>(
-  target: T,
-  type: K,
-  listener: (
-    ev: `on${K}` extends infer P extends Extract<keyof T, string>
-      ? //eslint-disable-next-line @typescript-eslint/no-explicit-any -- Required for inferring event handler parameters
-        T[P] & {} extends infer F extends (...args: any) => any
-        ? Parameters<F>[0]
-        : never
-      : never,
-  ) => void,
-  options?: boolean | AddEventListenerOptions,
-) => (
+export const on: EventInfer<() => void> = (target, type, listener, options) => (
   target.addEventListener(type, listener as EventListener, options),
   () => target.removeEventListener(type, listener as EventListener, options)
 );

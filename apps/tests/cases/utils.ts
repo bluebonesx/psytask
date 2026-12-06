@@ -1,5 +1,4 @@
 import {
-  createComponentAdapter,
   createTimer,
   type MaybeGenericComponent,
   Scene,
@@ -38,16 +37,14 @@ export const DefaultScene = <T extends MaybeGenericComponent>(
   const root = mount(div({ class: 'psytask-scene' }), container);
   return new Scene(comp, {
     root,
-    //@ts-expect-error
+    //@ts-expect-error no defaultProps for DefaultScene
     defaultProps: {},
-    adapter: createComponentAdapter((e) => e),
     timer: createTimer(() => true),
     ...options,
   })
     .on('dispose', () => container.remove())
     .on('frame', (time) => performance.mark('f-' + time));
 };
-export const DefaultAdapter = createComponentAdapter((e) => e);
 
 // assertions
 export const expect = <D extends 0 | 1 = 0>(
@@ -207,16 +204,16 @@ export const mock_leaveAndBack = async (delay = 1e2) => {
   delete document.hidden;
   await sleep(delay);
 };
+let dpr_listener: EventListener | null = null;
 export const mock_changeDPR = () => {
-  let listener: EventListener | null = null;
   const _matchMedia = matchMedia;
   const matchMediaParams = spy_functionCall(window, 'matchMedia', (query) =>
     modify(_matchMedia(query), {
       addEventListener: (type: string, fn: EventListener) => {
-        if (type === 'change') listener = fn;
+        if (type === 'change') dpr_listener = fn;
       },
       removeEventListener: (type: string, fn: EventListener) => {
-        if (type === 'change' && listener === fn) listener = null;
+        if (type === 'change' && dpr_listener === fn) dpr_listener = null;
       },
     }),
   );
@@ -227,12 +224,12 @@ export const mock_changeDPR = () => {
         value: zoom,
         configurable: true,
       });
-      listener!(new MediaQueryListEvent('change'));
+      dpr_listener!(new MediaQueryListEvent('change'));
     },
     [symbol]() {
-      matchMediaParams[symbol]();
       Object.defineProperty(window, 'devicePixelRatio', original);
-      listener?.(new MediaQueryListEvent('change'));
+      dpr_listener?.(new MediaQueryListEvent('change'));
+      setTimeout(() => matchMediaParams[symbol]());
     },
   };
 };

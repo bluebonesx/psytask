@@ -1,12 +1,20 @@
 import {
-  adapter,
   ImageStim,
   Loader,
+  mark,
   useDevicePixelRatio,
+  useSceneData,
   VirtualChinrest,
 } from '@psytask/components';
 import { jsPsychStim } from '@psytask/jspsych';
-import { createApp, css, generic, getCurrentScene, StairCase } from 'psytask';
+import {
+  createApp,
+  css,
+  generic,
+  getCurrentScene,
+  instantiateComponent,
+  StairCase,
+} from 'psytask';
 import van from 'vanjs-core';
 import { noreactive } from 'vanjs-ext';
 
@@ -18,22 +26,23 @@ using dc = app
   .on('add', console.log);
 
 using simpleText = app.scene(
-  /** @param {{ content: string }} props */
-  (props) =>
-    div(
-      {
-        class: 'psytask-center',
-        style: css({ margin: '0 4rem', 'font-size': '1rem' }),
-      },
-      () => props.content,
-    ),
-  { adapter, defaultProps: { content: '' } },
+  mark(
+    /** @param {{ content: string }} props */
+    (props) =>
+      div(
+        {
+          class: 'psytask-center',
+          style: css({ margin: '0 4rem', 'font-size': '1rem' }),
+        },
+        () => props.content,
+      ),
+  ),
+  { defaultProps: { content: '' } },
 );
 
 // show load progress
 simpleText.show({ content: 'Loading...' });
 using survey = app.scene(jsPsychStim, {
-  adapter,
   defaultProps: {
     type: await import(
       //@ts-expect-error external module
@@ -72,7 +81,6 @@ const urls = /** @type {const} */ ([
   'https://picsum.photos/10?1',
 ]);
 using loader = app.scene(generic(Loader), {
-  adapter,
   defaultProps: { urls: {} },
 });
 const { blobs: imageBlobs, error } = await loader.show({ urls });
@@ -102,148 +110,147 @@ const rads = Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4);
 const stim_size = deg2pix(opts.image_size * 12);
 
 using stim = app.scene(
-  /**
-   * @param {{
-   *   image_indexes: [central: 0 | 1, peripheral: 0 | 1];
-   *   peripheral_angle_index: number;
-   * }} props
-   */
-  (props) => {
-    /** Change position and size */
-    const displace =
+  mark(
+    /**
+     * @param {{
+     *   image_indexes: [central: 0 | 1, peripheral: 0 | 1];
+     *   peripheral_angle_index: number;
+     * }} props
+     */
+    (props) => {
+      /** Change position and size */
+      const displace =
+        /**
+         * @template {ElementCSSInlineStyle} T
+         * @param {T} el
+         * @param {[number, number]} pos
+         */
+        (el, pos, deg = opts.image_size) => {
+          const { style } = el;
+          style.position = 'absolute';
+          van.derive(() => {
+            const size = deg2csspix(deg);
+            style.top = style.left = -size / 2 + 'px';
+            style.width = style.height = size + 'px';
+            style.transform = `translate(${deg2csspix(pos[0])}px, ${deg2csspix(pos[1])}px)`;
+          });
+          return el;
+        };
+
+      const {
+        props: peripheralImageProps,
+        nodes: [peripheralImage],
+      } = instantiateComponent(ImageStim, {});
+      van.derive(
+        () =>
+          (peripheralImageProps.image = noreactive(
+            imageBitmaps[props.image_indexes[1]],
+          )),
+      );
+
+      const {
+        props: centralImageProps,
+        nodes: [centralImage],
+      } = instantiateComponent(ImageStim, {});
+      van.derive(
+        () =>
+          (centralImageProps.image = noreactive(
+            imageBitmaps[props.image_indexes[0]],
+          )),
+      );
+
+      const strokeWidth = van.derive(
+        () =>
+          Math.round((deg2csspix(0.2) / deg2csspix(opts.image_size)) * 1e3) *
+          1e-3,
+      );
       /**
-       * @template {ElementCSSInlineStyle} T
-       * @param {T} el
-       * @param {[number, number]} pos
+       * Creates SVG triangle elements for peripheral target locations Triangles
+       * serve as visual markers for the 8 possible directions
        */
-      (el, pos, deg = opts.image_size) => {
-        const { style } = el;
-        style.position = 'absolute';
-        van.derive(() => {
-          const size = deg2csspix(deg);
-          style.top = style.left = -size / 2 + 'px';
-          style.width = style.height = size + 'px';
-          style.transform = `translate(${deg2csspix(pos[0])}px, ${deg2csspix(pos[1])}px)`;
-        });
-        return el;
+      const triangle = () => {
+        const { svg, polygon } = /**
+         * @type {Readonly<{
+         *   svg: import('vanjs-core').TagFunc<SVGSVGElement>;
+         *   polygon: import('vanjs-core').TagFunc<SVGPolygonElement>;
+         * }>}
+         */ (van.tags('http://www.w3.org/2000/svg'));
+
+        return svg(
+          {
+            viewBox: () =>
+              [
+                (-strokeWidth.val / 2) * 1.732,
+                -strokeWidth.val / 2,
+                2 + strokeWidth.val * 1.732,
+                2 + strokeWidth.val,
+              ].join(' '),
+            style: () => css({ 'stroke-width': strokeWidth.val + 'px' }),
+            fill: 'none',
+            stroke: '#000',
+          },
+          polygon({ points: '1,1.732 2,0 0,0' }),
+        );
       };
 
-    const {
-      props: peripheralImageProps,
-      nodes: [peripheralImage],
-    } = adapter.render(ImageStim, {});
-    van.derive(
-      () =>
-        (peripheralImageProps.image = noreactive(
-          imageBitmaps[props.image_indexes[1]],
-        )),
-    );
-
-    const {
-      props: centralImageProps,
-      nodes: [centralImage],
-    } = adapter.render(ImageStim, {});
-    van.derive(
-      () =>
-        (centralImageProps.image = noreactive(
-          imageBitmaps[props.image_indexes[0]],
-        )),
-    );
-
-    const strokeWidth = van.derive(
-      () =>
-        Math.round((deg2csspix(0.2) / deg2csspix(opts.image_size)) * 1e3) *
-        1e-3,
-    );
-    /**
-     * Creates SVG triangle elements for peripheral target locations Triangles
-     * serve as visual markers for the 8 possible directions
-     */
-    const triangle = () => {
-      const { svg, polygon } = /**
-       * @type {Readonly<{
-       *   svg: import('vanjs-core').TagFunc<SVGSVGElement>;
-       *   polygon: import('vanjs-core').TagFunc<SVGPolygonElement>;
-       * }>}
-       */ (van.tags('http://www.w3.org/2000/svg'));
-
-      return svg(
-        {
-          viewBox: () =>
-            [
-              (-strokeWidth.val / 2) * 1.732,
-              -strokeWidth.val / 2,
-              2 + strokeWidth.val * 1.732,
-              2 + strokeWidth.val,
-            ].join(' '),
-          style: () => css({ 'stroke-width': strokeWidth.val + 'px' }),
-          fill: 'none',
-          stroke: '#000',
-        },
-        polygon({ points: '1,1.732 2,0 0,0' }),
-      );
-    };
-
-    /** @type {SVGSVGElement[]} */
-    const option_triangle_els = [];
-    /** @type {SVGSVGElement[]} */
-    const fixed_triangle_els = [];
-    for (let i = 1; i <= 3; i++) {
-      for (let j = 0; j < i * 8; j++) {
-        const radius = i * 2;
-        const rad = (j / (i * 8)) * (2 * Math.PI);
-        (i === 3 && j % 3 === 0
-          ? option_triangle_els
-          : fixed_triangle_els
-        ).push(
-          displace(triangle(), [
-            Math.sin(rad) * radius,
-            -Math.cos(rad) * radius,
-          ]),
-        );
-      }
-    }
-
-    const dpr = useDevicePixelRatio();
-    van.derive(() => {
-      dpr.val; // depend on dpr changes
-      const i = props.peripheral_angle_index;
-      option_triangle_els.forEach((el, j) => {
-        if (i !== j) {
-          el.style.visibility = 'visible';
-          return;
+      /** @type {SVGSVGElement[]} */
+      const option_triangle_els = [];
+      /** @type {SVGSVGElement[]} */
+      const fixed_triangle_els = [];
+      for (let i = 1; i <= 3; i++) {
+        for (let j = 0; j < i * 8; j++) {
+          const radius = i * 2;
+          const rad = (j / (i * 8)) * (2 * Math.PI);
+          (i === 3 && j % 3 === 0
+            ? option_triangle_els
+            : fixed_triangle_els
+          ).push(
+            displace(triangle(), [
+              Math.sin(rad) * radius,
+              -Math.cos(rad) * radius,
+            ]),
+          );
         }
-        el.style.visibility = 'hidden';
-        peripheralImage.style.transform = el.style.transform;
-      });
-    });
+      }
 
-    return div(
-      { style: css({ position: 'relative', inset: '50%' }) },
-      // centeral fixation box
-      displace(
-        div({
-          style: () =>
-            css({
-              border: `${deg2csspix(0.1)}px solid #000`,
-              'box-sizing': 'border-box',
-            }),
-        }),
-        [0, 0],
-        opts.image_size * 1.5,
-      ),
-      // centeral image
-      displace(centralImage, [0, 0]),
-      // peripheral image
-      displace(peripheralImage, [0, 0]),
-      ...option_triangle_els,
-      ...fixed_triangle_els,
-    );
-  },
-  {
-    adapter,
-    defaultProps: { image_indexes: [0, 1], peripheral_angle_index: -1 },
-  },
+      const dpr = useDevicePixelRatio();
+      van.derive(() => {
+        dpr.val; // depend on dpr changes
+        const i = props.peripheral_angle_index;
+        option_triangle_els.forEach((el, j) => {
+          if (i !== j) {
+            el.style.visibility = 'visible';
+            return;
+          }
+          el.style.visibility = 'hidden';
+          peripheralImage.style.transform = el.style.transform;
+        });
+      });
+
+      return div(
+        { style: css({ position: 'relative', inset: '50%' }) },
+        // centeral fixation box
+        displace(
+          div({
+            style: () =>
+              css({
+                border: `${deg2csspix(0.1)}px solid #000`,
+                'box-sizing': 'border-box',
+              }),
+          }),
+          [0, 0],
+          opts.image_size * 1.5,
+        ),
+        // centeral image
+        displace(centralImage, [0, 0]),
+        // peripheral image
+        displace(peripheralImage, [0, 0]),
+        ...option_triangle_els,
+        ...fixed_triangle_els,
+      );
+    },
+  ),
+  { defaultProps: { image_indexes: [0, 1], peripheral_angle_index: -1 } },
 );
 using mask = app.scene(
   /** @param {{}} props */
@@ -251,7 +258,7 @@ using mask = app.scene(
     const {
       props: imageProps,
       nodes: [el],
-    } = adapter.render(ImageStim, {});
+    } = instantiateComponent(ImageStim, {});
     van.derive(() => {
       const imageData = new ImageData(stim_size, stim_size);
       const data = imageData.data;
@@ -266,62 +273,67 @@ using mask = app.scene(
       imageProps.image = noreactive(imageData);
     });
 
-    el.classList.add('psytask-center');
-    return el;
+    return div({ class: 'psytask-center' }, el);
   },
-  { adapter, defaultProps: {} },
+  { defaultProps: {} },
 );
 using identification = app.scene(
-  /** @param {{ image_indexes: [0 | 1, 0 | 1] }} props */
-  (props) => {
-    /** @type {{ response_image_index: number; response_time: number }} */
-    let data;
-    const ctx = getCurrentScene();
-    const Image = /** @param {0 | 1} index */ (index) => {
-      const {
-        props: imageProps,
-        nodes: [el],
-      } = adapter.render(ImageStim, {});
-      van.derive(
-        () => (imageProps.image = imageBitmaps[props.image_indexes[index]]),
-      );
+  mark(
+    /** @param {{ image_indexes: [0 | 1, 0 | 1] }} props */
+    (props) => {
+      const data = useSceneData(() => ({
+        response_image_index: -1,
+        response_time: NaN,
+      }));
+      const ctx = getCurrentScene();
+      const Image = /** @param {0 | 1} index */ (index) => {
+        const {
+          props: imageProps,
+          nodes: [el],
+        } = instantiateComponent(ImageStim, {});
+        van.derive(
+          () => (imageProps.image = imageBitmaps[props.image_indexes[index]]),
+        );
 
-      el.style.cursor = 'pointer';
-      el.onclick = /** @param {MouseEvent} e */ (e) => {
-        data = {
-          response_image_index: props.image_indexes[index],
-          response_time: e.timeStamp,
+        el.style.cursor = 'pointer';
+        el.onclick = /** @param {MouseEvent} e */ (e) => {
+          data.set({
+            response_image_index: props.image_indexes[index],
+            response_time: e.timeStamp,
+          });
+          ctx.close();
         };
-        ctx.close();
+        return el;
       };
-      return el;
-    };
-    return {
-      node: div(
-        { class: 'psytask-center' },
-        'Central Identification:\nWhich image was displayed in the center?',
-        div(
-          {
-            style: css({
-              display: 'flex',
-              'margin-top': '1rem',
-              gap: '4rem',
-            }),
-          },
-          Image(0),
-          Image(1),
+      return {
+        node: div(
+          { class: 'psytask-center' },
+          'Central Identification:\nWhich image was displayed in the center?',
+          div(
+            {
+              style: css({
+                display: 'flex',
+                'margin-top': '1rem',
+                gap: '4rem',
+              }),
+            },
+            Image(0),
+            Image(1),
+          ),
         ),
-      ),
-      data: () => data,
-    };
-  },
-  { adapter, defaultProps: { image_indexes: [0, 1] } },
+        data: data.get,
+      };
+    },
+  ),
+  { defaultProps: { image_indexes: [0, 1] } },
 );
 using localization = app.scene(
   /** @param {{}} props */
   (props) => {
-    /** @type {{ response_angle_index: number; response_time: number }} */
-    let data;
+    const data = useSceneData(() => ({
+      response_angle_index: -1,
+      response_time: NaN,
+    }));
     const ctx = getCurrentScene();
 
     const radius = '3rem';
@@ -336,7 +348,10 @@ using localization = app.scene(
             transform: `rotate(${rad}rad) translateY(-${radius}) rotate(-${rad}rad)`,
           }),
           onclick(e) {
-            data = { response_angle_index: index, response_time: e.timeStamp };
+            data.set({
+              response_angle_index: index,
+              response_time: e.timeStamp,
+            });
             ctx.close();
           },
         },
@@ -361,10 +376,10 @@ using localization = app.scene(
         'Peripheral Localization:\nIn which direction did the peripheral image appear?',
         container,
       ),
-      data: () => data,
+      data: data.get,
     };
   },
-  { adapter, defaultProps: {} },
+  { defaultProps: {} },
 );
 
 // instructions

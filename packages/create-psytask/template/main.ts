@@ -1,4 +1,4 @@
-import { adapter } from '@psytask/components';
+import { mark } from '@psytask/components';
 import { type NodeLike, createApp } from 'psytask';
 import van from 'vanjs-core';
 
@@ -8,9 +8,10 @@ using app = await createApp();
 using dc = app.collector('demo.csv');
 
 using simpleText = app.scene(
-  (props: { content: NodeLike }) =>
+  mark((props: { content: NodeLike }) =>
     div({ class: 'psytask-center' }, () => props.content),
-  { defaultProps: { content: '' }, adapter },
+  ),
+  { defaultProps: { content: '' } },
 );
 
 await simpleText.show({
@@ -18,7 +19,7 @@ await simpleText.show({
     'Welcome to PsyTask template!\nsee more ',
     a(
       { href: 'https://bluebonesx.github.io/psytask/play/', target: '_blank' },
-      'Information & Examples',
+      'Examples',
     ),
     '\n\nClick to continue.',
   ),

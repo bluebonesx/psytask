@@ -8,7 +8,7 @@ import { reactive } from 'vanjs-ext';
 const { a, button, div, h1, iframe, option, select } = van.tags;
 
 // check support
-if (typeof Symbol.dispose === 'undefined')
+if (typeof Symbol.dispose === 'undefined') {
   mount(
     div(
       h1('Sorry, not supported'),
@@ -19,27 +19,36 @@ See `,
         'which browsers are supported',
       ),
     ),
-  ) && ERR('not support');
+  );
+  ERR('not support');
+}
 
 // static data
-const examples = glob('./examples/*.js').map(
-  (f) => f.split('/').pop()!.split('.').shift()!,
-);
-const importmapText = document.querySelector(
-  'script[type="importmap"]',
-)?.textContent;
-if (!importmapText) throw ERR('Import map not found in HTML');
-const importMap = map(
-  JSON.parse(importmapText).imports as Record<string, string>,
-  (value) => {
-    const data = { import: value, types: value.replace('.min.js', '.d.ts') };
-    if (value.startsWith('../')) {
-      data.import = new URL(data.import, location.href).href;
-      data.types = new URL(data.types, location.href).href;
-    }
-    return data;
-  },
-);
+const examples = glob('./examples/**/*.js').map((f) => f.slice(11, -3));
+const importMap = (() => {
+  const importmapText = document.querySelector(
+    'script[type="importmap"]',
+  )?.textContent;
+  if (!importmapText) throw ERR('Import map not found in HTML');
+
+  const imports: Record<string, string> = {},
+    types: Record<string, string> = {};
+  map(
+    JSON.parse(importmapText).imports as Record<string, string>,
+    (value, key) => {
+      let _import = value,
+        _type = value.replace('.min.js', '.d.ts');
+      if (value.startsWith('../')) {
+        _import = new URL(_import, location.href).href;
+        _type = new URL(_type, location.href).href;
+      }
+      imports[key] = _import;
+      types[key] = _type;
+    },
+  );
+
+  return { imports, types };
+})();
 const files = {
   JavaScript: { uri: 'main.js', value: '/* Write your code here */\n' },
   CSS: {
@@ -79,7 +88,7 @@ const store = reactive({
             button(
               {
                 'data-selected': () => store.editor.activeTab === name,
-                onclick: (e) => (store.editor.activeTab = name),
+                onclick: () => (store.editor.activeTab = name),
                 disabled: () => !!store.indication,
               },
               name,
@@ -94,7 +103,10 @@ const store = reactive({
             ...examples.map((example) =>
               option(
                 { value: example, selected: () => example === hash.val },
-                example.replace(/-/g, ' '),
+                example
+                  .replace(/\d\./, '')
+                  .replace(/-/g, ' ')
+                  .replace(/\//g, ' - '),
               ),
             ),
           ),
@@ -124,17 +136,15 @@ const store = reactive({
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script type="importmap">${JSON.stringify({
-      imports: map(JSON.parse(files.ImportMap), (v) => v.import),
-    })}</script>
+    <script type="importmap">${files.ImportMap}</script>
     <style>${files.CSS}</style>
   </head>
   <body style="white-space:pre-wrap;font-family:monospace;">
     <script>
 const root = document.body.appendChild(document.createElement('p'));
 root.style = 'color:red';
-window.onerror = (error) => root.textContent += \`===\n\${error.stack ?? error}\n\n\`;
-window.onunhandledrejection = ({ reason }) => root.textContent += \`===\n\${reason.stack ?? reason}\n\n\`;
+window.onerror = (error) => root.textContent += \`== onerror ==\n\${error.stack ?? error}\n\n\`;
+window.onunhandledrejection = ({ reason }) => root.textContent += \`== onunhandledrejection ==\n\${reason.stack ?? reason}\n\n\`;
     </script>
     <script type="module">${files.JavaScript}</script>
   </body>
@@ -157,11 +167,11 @@ van.derive(
 van.derive(async () => {
   // load example
   if (store.indication || !hash.val) return;
-  exampleRes.loading
-    ? (store.editor.files.JavaScript = `/* Loading ${hash.val} */`)
+  store.editor.files.JavaScript = exampleRes.loading
+    ? `/* Loading ${hash.val} */`
     : exampleRes.status === 'failed'
-      ? (store.editor.files.JavaScript = `/* Failed to load ${hash.val} */`)
-      : (store.editor.files.JavaScript = await exampleRes.data.text());
+      ? `/* Failed to load ${hash.val} */`
+      : await exampleRes.data.text();
   fileIndexes.map((key) => models[key].setValue(store.editor.files[key]));
 });
 
@@ -183,7 +193,7 @@ const [{ loadMonaco }, { shikiToMonaco }, { createHighlighter }] =
           url
         ),
     ),
-  ).catch((e: unknown) => {
+  ).catch((e) => {
     store.indication = 'Resource load failed: ' + e;
     throw e;
   });
@@ -211,14 +221,11 @@ const monaco = await loadMonaco().catch((e: unknown) => {
     noSyntaxValidation: false,
   });
   // load types
-  map(
-    importMap,
-    async ({ types }, mod) =>
-      types &&
-      defs.addExtraLib(
-        `declare module '${mod}' {\n${await (await fetch(types)).text()}\n};`,
-        `file:///node_modules/@types/${mod}/index.d.ts`,
-      ),
+  map(importMap.types, async (url, mod) =>
+    defs.addExtraLib(
+      `declare module '${mod}' {\n${await (await fetch(url)).text()}\n};`,
+      `file:///node_modules/@types/${mod}/index.d.ts`,
+    ),
   );
   // module suggestions
   monaco.languages.registerCompletionItemProvider('javascript', {
@@ -234,7 +241,7 @@ const monaco = await loadMonaco().catch((e: unknown) => {
         .trim();
       if (/import(\s+.*from)?\s+['"]$/.test(textUntilPosition)) {
         return {
-          suggestions: Object.keys(importMap).map((key) => ({
+          suggestions: Object.keys(importMap.imports).map((key) => ({
             label: key,
             kind: monaco.languages.CompletionItemKind.Module,
             insertText: key,

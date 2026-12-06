@@ -1,4 +1,4 @@
-import { adapter } from '@psytask/components';
+import { mark } from '@psytask/components';
 import {
   Collector,
   createApp,
@@ -205,11 +205,13 @@ export const _App = {
 export const _Scene = {
   async 'full size DOM'() {
     using app = await createApp();
-    using s = app.scene((props: { text: string }) => div(() => props.text), {
-      adapter,
-      defaultProps: { text: '' },
-      duration: 500,
-    });
+    using s = app.scene(
+      mark((props: { text: string }) => div(() => props.text)),
+      {
+        defaultProps: { text: '' },
+        duration: 500,
+      },
+    );
     const { root } = s;
 
     expect(root.isConnected);
@@ -423,7 +425,6 @@ export const _Scene = {
           return '';
         },
         {
-          adapter,
           defaultProps: {},
           close_on: 'pointerdown',
         },
@@ -447,7 +448,6 @@ export const _Scene = {
           return '';
         },
         {
-          adapter,
           defaultProps: {},
           close_on: 'key:s',
         },
@@ -470,7 +470,6 @@ export const _Scene = {
           return '';
         },
         {
-          adapter,
           defaultProps: {},
           close_on: 'key:q',
         },
@@ -492,7 +491,6 @@ export const _Scene = {
           return '';
         },
         {
-          adapter,
           defaultProps: {},
           close_on: 'key: ',
         },
@@ -514,7 +512,6 @@ export const _Scene = {
           return '';
         },
         {
-          adapter,
           defaultProps: {},
           close_on: 'keydown',
         },
@@ -538,7 +535,6 @@ export const _Scene = {
           return '';
         },
         {
-          adapter,
           defaultProps: {},
           close_on: 'mouse:right',
         },
@@ -561,7 +557,6 @@ export const _Scene = {
           return '';
         },
         {
-          adapter,
           defaultProps: {},
           close_on: 'mouse:left',
         },
@@ -583,7 +578,6 @@ export const _Scene = {
           return '';
         },
         {
-          adapter,
           defaultProps: {},
           close_on: 'mousedown',
         },
@@ -605,7 +599,6 @@ export const _Scene = {
           return '';
         },
         {
-          adapter,
           defaultProps: {},
           close_on: 'mouse:left',
         },
@@ -623,7 +616,7 @@ export const _Scene = {
 
     using app = await createApp();
     using s = app.scene(
-      (props: { nested: { value: number } }) => {
+      mark((props: { nested: { value: number } }) => {
         changeNested = (newValue: number) => {
           props.nested.value = newValue;
         };
@@ -632,9 +625,8 @@ export const _Scene = {
           derivedValue = props.nested.value;
         });
         return '';
-      },
+      }),
       {
-        adapter,
         defaultProps: { nested: { value: 1 } },
         duration: 0,
       },
@@ -658,14 +650,14 @@ export const _Scene = {
 
     using app = await createApp();
     using s = app.scene(
-      (props: { optional?: string }) => {
+      mark((props: { optional?: string }) => {
         van.derive(() => {
           runCount++;
           derivedValue = props.optional;
         });
         return '';
-      },
-      { adapter, defaultProps: {}, duration: 0 },
+      }),
+      { defaultProps: {}, duration: 0 },
     );
     expect(runCount, 1);
     expect(derivedValue, void 0);

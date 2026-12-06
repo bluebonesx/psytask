@@ -1,6 +1,6 @@
-import { adapter } from '@psytask/components';
+import { mark, useEventListener, useSceneData } from '@psytask/components';
 import { jsPsychStim } from '@psytask/jspsych';
-import { createApp, css, getCurrentScene, on } from 'psytask';
+import { createApp, css, getCurrentScene } from 'psytask';
 import van from 'vanjs-core';
 
 const { div } = van.tags;
@@ -11,22 +11,23 @@ using dc = app
   .on('add', console.log);
 
 using simpleText = app.scene(
-  /** @param {{ content: string }} props */
-  (props) =>
-    div(
-      {
-        class: 'psytask-center',
-        style: css({ margin: '0 4rem', 'font-size': '1rem' }),
-      },
-      () => props.content,
-    ),
-  { adapter, defaultProps: { content: '' } },
+  mark(
+    /** @param {{ content: string }} props */
+    (props) =>
+      div(
+        {
+          class: 'psytask-center',
+          style: css({ margin: '0 4rem', 'font-size': '1rem' }),
+        },
+        () => props.content,
+      ),
+  ),
+  { defaultProps: { content: '' } },
 );
 
 // show load progress
 simpleText.show({ content: 'Loading...' });
 using survey = app.scene(jsPsychStim, {
-  adapter,
   defaultProps: {
     type: (
       await import(
@@ -61,26 +62,24 @@ using survey = app.scene(jsPsychStim, {
   },
 });
 using stimulus = app.scene(
-  /** @param {{ letter: string }} props */
-  (props) => {
-    /** @type {{ has_response: boolean; response_time: number }} */
-    let data;
-    const ctx = getCurrentScene();
-    ctx.on('show', () => {
-      data = { has_response: false, response_time: NaN };
-
-      const cleanup = on(ctx.root, 'pointerup', (e) => {
-        data = { has_response: true, response_time: e.timeStamp };
-      });
-      ctx.once('close', cleanup);
-    });
-
-    return {
-      node: div({ class: 'psytask-center' }, () => props.letter),
-      data: () => data,
-    };
-  },
-  { adapter, defaultProps: { letter: '' }, duration: 300 },
+  mark(
+    /** @param {{ letter: string }} props */
+    (props) => {
+      const data = useSceneData(() => ({
+        has_response: false,
+        response_time: NaN,
+      }));
+      const ctx = getCurrentScene();
+      useEventListener(ctx.root, 'pointerup', (e) =>
+        data.set({ has_response: true, response_time: e.timeStamp }),
+      );
+      return {
+        node: div({ class: 'psytask-center' }, () => props.letter),
+        data: data.get,
+      };
+    },
+  ),
+  { defaultProps: { letter: '' }, duration: 300 },
 );
 simpleText.close();
 

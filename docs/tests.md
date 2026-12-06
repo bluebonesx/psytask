@@ -20,8 +20,8 @@ Playwright (`bun run e2e tests`; requires `bun run build` first, CI serves
   **first** `[data-test]` element's attribute (the `ALL` group root) for
   `passed`/`failed` (3-minute timeout).
 - Test tools in `cases/utils.ts`: `expect` (Object.is or deep-JSON equality),
-  `expect_closeTo`, `expect_includes`, `expect_error`, `DefaultScene`/
-  `DefaultAdapter` (identity adapter + auto-stopping timer), spies
+  `expect_closeTo`, `expect_includes`, `expect_error`, `DefaultScene`
+  (auto-stopping timer), spies
   (`spy_listeners`, `spy_functionCall`, `spy_browserDownload`), mocks
   (`mock_event`, `mock_leaveAndBack` visibility, `mock_changeDPR`,
   `mock_httpbin` fetching `/bytes/N`, `/status/N`), `sleep`, `nextFrame`.
@@ -46,10 +46,12 @@ Playwright (`bun run e2e tests`; requires `bun run build` first, CI serves
   (`next start_time === previous start_time + previous duration`) and their
   frame ranges never overlap.
 - `duration` equals the gap between consecutive shows' start times.
-- Adapter: node normalization (string/element/array/object), `mark` idempotent,
-  marked component keeps its own reactive fn across adapters (**cross-framework
-  nesting**: Vue parent embedding a Solid child works), and adaptation to
-  Vue/Solid/Preact/MobX/valtio/nanostores via their reactivity primitives.
+- Component instantiation: node normalization (string/element/array/object),
+  unmarked components receiving plain props, a component's own
+  `ReactiveSymbol` fn winning over the caller (**cross-framework nesting**: Vue
+  parent embedding a Solid child works), and adaptation to
+  Vue/Solid/Preact/MobX/valtio/nanostores by stamping their reactive primitive
+  with the test-local `mark`.
 - EventEmitter: dedupe, emit ordering + safe mutation during emit, `once`
   self-removal, `dispose` emission, no-op `off`/`emit` without listeners.
 - `generic` type-level check makes `scene.show(props)` keep the exact type.
@@ -63,9 +65,10 @@ Playwright (`bun run e2e tests`; requires `bun run build` first, CI serves
   incl. `unknown`; component-registered listeners still fire once (and only
   once) when the scene closes on input (`dispose`-registered native listeners
   coexist with `close_on`).
-- VanJS adapter through `app.scene` is **shallow-reactive**: mutating a nested
-  object doesn't re-run derivations; only replacing/adding top-level props does.
-  Reading a non-existent optional prop is tracked (see adapter's lazy-create).
+- Components wrapped with `mark` are **shallow-reactive** through
+  `app.scene`: mutating a nested object doesn't re-run derivations; only
+  replacing/adding top-level props does. Reading a non-existent optional prop
+  is tracked (see `mark`'s lazy-create).
 - Iterators: single-pass (second iteration throws), `.response` feeding,
   `.data` timing, RandomSampling semantics (no mutation, no-replacement bound),
   exhaustive StairCase numeric sequences (see scene-model.md).
@@ -79,10 +82,13 @@ Playwright (`bun run e2e tests`; requires `bun run build` first, CI serves
 - `detectFPS` length/durations; leave alert.
 
 ### components (`components.test.ts`)
-- adapter shallow reactivity + optional-key tracking (as in psytask tests).
-- `useDevicePixelRatio` reacts to mock DPR changes; `useWindowPhysicalPix`
-  reports `innerWidth*dpr`; `useFetch` lifecycle (`waiting→loading→success`,
-  reactive URL inputs, 404 → `failed` with error message).
+- `mark` shallow reactivity + optional-key tracking (as in psytask tests).
+- `useDevicePixelRatio` is a shared singleton and reacts to mock DPR changes;
+  `useEventListener` fires only while shown (added on `show`, removed on
+  `close`, never leaks across shows); `useSceneData` resets on `show` and its
+  partial setter feeds the data getter; `useFetch` lifecycle
+  (`waiting→loading→success`, reactive URL inputs, 404 → `failed` with error
+  message).
 - `Loader`: close-while-loading resolves fast; empty urls (array or object);
   repeated/changed urls; progress text appears (`%`); one failing url aborts
   the rest and reports the error; custom `children` re-runs only when the
@@ -107,6 +113,11 @@ Playwright (`bun run e2e tests`; requires `bun run build` first, CI serves
   `#jspsych-content`.
 - Lifecycle: `on_start` mutates the trial, `on_load` runs, `on_finish` mutates
   returned data; plugin data + `trial.data` merge into show() result.
+- Mounting: the DOM skeleton is built at scene creation, but the trial runs on
+  each `show` — mock runtime, plugin defaults, `on_start`, `plugin.trial` — so
+  warnings for unsupported keys fire at `show` time, and every `show(props)`
+  re-runs the trial with the new props (`defaultProps: {}` is legal; omitted
+  keys fall back to the plugin's own defaults).
 - Real plugins (CDN): `@jspsych/plugin-survey` (fill + submit), 
   `html-keyboard-response` (keydown → response), `html-button-response`
   (click → response). These require network access — the jspsych CSS is loaded

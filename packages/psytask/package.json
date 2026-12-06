@@ -1,10 +1,11 @@
 {
   "name": "psytask",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "type": "module",
   "author": "cubxx",
   "license": "MIT",
   "description": "JavaScript Framework for Psychology tasks",
+  "main": "./dist/index.min.js",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

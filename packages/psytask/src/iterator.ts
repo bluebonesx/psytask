@@ -39,12 +39,15 @@ export const createIterableBuilder =
         next(): IteratorResult<P[0], P[1]> {
           if (_done) ERR('Iterator already done');
           const r = generator.next(_response as never);
-          r.done && ((_data = r.value), (_done = 1));
+          if (r.done) {
+            _data = r.value;
+            _done = 1;
+          }
           return r;
         },
       }),
-      response(response: typeof _response) {
-        _response = response;
+      response(value: typeof _response) {
+        _response = value;
       },
       get data() {
         if (!_done) ERR('Iterator not done yet');
@@ -107,7 +110,7 @@ export const RandomSampling = createIterableBuilder(function* <const T>({
  *   step: 1,
  *   down: 3,
  *   up: 1,
- *   reversal: 3,
+ *   reversals: 3,
  *   min: 0,
  *   max: 3,
  * });
@@ -188,8 +191,7 @@ export const StairCase = createIterableBuilder(function* ({
     value = clamp(value, min, max);
 
     const response: boolean = yield value;
-    typeof response !== 'boolean' &&
-      ERR('StairCase iterator requires boolean response');
+    if (response == null) ERR('StairCase iterator requires boolean response');
     data.push({
       value,
       response,

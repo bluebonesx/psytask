@@ -1,6 +1,6 @@
-import { adapter } from '@psytask/components';
+import { mark, useEventListener, useSceneData } from '@psytask/components';
 import { jsPsychStim } from '@psytask/jspsych';
-import { createApp, css, getCurrentScene, on, StairCase } from 'psytask';
+import { createApp, css, getCurrentScene, StairCase } from 'psytask';
 import van from 'vanjs-core';
 
 const { div } = van.tags;
@@ -11,22 +11,23 @@ using dc = app
   .on('add', console.log);
 
 using simpleText = app.scene(
-  /** @param {{ content: string }} props */
-  (props) =>
-    div(
-      {
-        class: 'psytask-center',
-        style: css({ margin: '0 4rem', 'font-size': '1rem' }),
-      },
-      () => props.content,
-    ),
-  { adapter, defaultProps: { content: '' } },
+  mark(
+    /** @param {{ content: string }} props */
+    (props) =>
+      div(
+        {
+          class: 'psytask-center',
+          style: css({ margin: '0 4rem', 'font-size': '1rem' }),
+        },
+        () => props.content,
+      ),
+  ),
+  { defaultProps: { content: '' } },
 );
 
 // show load progress
 simpleText.show({ content: 'Loading...' });
 using survey = app.scene(jsPsychStim, {
-  adapter,
   defaultProps: {
     type: await import(
       //@ts-expect-error external module
@@ -51,29 +52,23 @@ using survey = app.scene(jsPsychStim, {
 using reaction = app.scene(
   /** @param {{}} props */
   (props) => {
-    /** @type {{ response_key: string; response_time: number }} */
-    let data;
+    const data = useSceneData(() => ({ response_key: '', response_time: 0 }));
     const ctx = getCurrentScene();
-    ctx.on('show', () => {
-      data = { response_key: '', response_time: 0 };
-
-      const cleanup = on(ctx.root, 'keydown', (e) => {
-        // only accept number keys 0-9
-        if (!/^\d$/.test(e.key)) return;
-        data = { response_key: e.key, response_time: e.timeStamp };
-        ctx.close();
-      });
-      ctx.once('close', cleanup);
+    useEventListener(ctx.root, 'keydown', (e) => {
+      // only accept number keys 0-9
+      if (!/^\d$/.test(e.key)) return;
+      data.set({ response_key: e.key, response_time: e.timeStamp });
+      ctx.close();
     });
     return {
       node: div(
         { class: 'psytask-center' },
         'Please press the key corresponding to the second number.',
       ),
-      data: () => data,
+      data: data.get,
     };
   },
-  { adapter, defaultProps: {} },
+  { defaultProps: {} },
 );
 simpleText.close();
 

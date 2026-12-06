@@ -65,6 +65,10 @@ an actual painted frame.
 
 ## ADR-003 — ComponentAdapter: reactivity system as a pluggable adapter
 
+**Status: Superseded by ADR-010 (below).**
+Kept for context: the `createComponentAdapter` / `adapter` API described below
+no longer exists.
+
 **Context.** The project wants UI freedom (Vue, Solid, Lit, Van, RxJS, MobX...)
 without owning a reactivity engine, and without punishing plain-JS components.
 
@@ -144,8 +148,10 @@ on: `finishTrial(trial_data)`, `pluginAPI.KeyboardListenerAPI` (bound to
 `pluginAPI.*` access warns via Proxy (missing keys yield `undefined` + a
 `console.warn`). `on_start`/`on_load`/`on_finish`, `post_trial_gap`,
 `css_classes` (string | array | getter) are honored; plugin default parameters
-are filled from `Plugin.info.parameters`. The trial re-runs on `show` only if
-props differ from the creation-time defaults. Internal jsPsych modules are
+are filled from `Plugin.info.parameters`. Props are `Partial<TrialType>`, and
+the trial re-runs on **every** `show` with the current props (only the DOM
+skeleton is built at scene creation; the mock runtime and plugin trial are
+created per show). Internal jsPsych modules are
 imported via `internal:` specifiers resolved at build time
 (`packages/jspsych/build.config.ts`).
 
@@ -220,3 +226,45 @@ every collector row).
 - All listeners are tracked and removed on dispose (test asserts exactly 2).
 - `leave_count` is experimental data in itself — do not remove the alert
   handlers casually.
+
+## ADR-010 — `ReactiveSymbol` instead of a `ComponentAdapter` object
+
+**Status: Accepted.** Supersedes ADR-003.
+
+**Context.** ADR-003 let the *renderer* choose the reactivity system:
+`createComponentAdapter(reactiveFn)` produced a `{ mark, render }` pair and
+`Scene` accepted the pair as `options.adapter`. In practice that meant every
+scene had to be handed an adapter — usually only to reach `mark` — and the
+"which reactivity system applies here" answer lived in `SceneOptions` rather
+than on the component that actually depends on it. Two adapters could also
+silently shadow each other, since a component only stores one function.
+
+**Decision.** Drop the adapter object; the binding is a single symbol on the
+component.
+- `ReactiveSymbol` (exported by `@psytask/core`) is the property a component
+  sets to declare its reactivity: `comp[ReactiveSymbol] = shallowReactive`.
+- `instantiateComponent(component, defaultProps, scene?)` is the exported
+  replacement for `adapter.render`. It wraps props with
+  `component[ReactiveSymbol]` (plain `{ ...defaultProps }` when the symbol is
+  unset), pushes `scene` onto `sceneStack` around the single component call, and
+  normalizes the output to `{ props, nodes, data }`.
+- `@psytask/components` exposes `mark(component)`, which stamps
+  `ReactiveSymbol` with its shallow-reactive VanJS proxy (it was
+  `adapter.mark`).
+- `SceneOptions.adapter` and `createComponentAdapter` are gone; nesting a
+  component from another framework no longer needs an adapter argument —
+  stamp `ReactiveSymbol` with that framework's reactive fn.
+
+**Consequences.**
+- Fewer public names (`createComponentAdapter`, `ComponentAdapter`, `adapter`
+  are removed) and no per-scene adapter plumbing: `app.scene(Comp,
+  { defaultProps })` is the whole call shape.
+- "Unmarked ⇒ plain props ⇒ no reactivity" is now core's default rather than
+  the app's, so a component that wants reactivity must declare it — which makes
+  the dependency explicit and testable (the suite stamps Vue/Solid/Preact/MobX/
+  valtio/nanostores fns onto components).
+- The last stamp wins: a component carries one reactivity system at a time, and
+  `mark` is no longer idempotent-by-construction the way `adapter.mark` was.
+- The reactive-proxy contract (shallow, lazy key materialization, `noreactive`
+  nested objects) is unchanged; it just lives in
+  `packages/components/src/reactive.ts`.

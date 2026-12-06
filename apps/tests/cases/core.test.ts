@@ -1,17 +1,19 @@
+import { mark as vanjs_mark } from '@psytask/components';
 import {
+  type Component,
   type MaybeGenericComponent,
   EventEmitter,
+  ReactiveSymbol,
   Scene,
-  createComponentAdapter,
   createTimer,
   generic,
   getCurrentScene,
+  instantiateComponent,
 } from '@psytask/core';
 import { on } from 'psytask';
 import type { Equal, LooseObject } from 'shared/types';
-import { map } from 'shared/utils';
+import { map, modify } from 'shared/utils';
 import van from 'vanjs-core';
-import { reactive } from 'vanjs-ext';
 import {
   $,
   DefaultScene,
@@ -203,7 +205,7 @@ export const _Scene = {
   },
   async 'close - with DOM listeners'() {
     using s = DefaultScene(
-      (p: {}) => {
+      (_: {}) => {
         const ctx = getCurrentScene();
         ctx.on(
           'dispose',
@@ -293,36 +295,39 @@ export const _Scene = {
     }
   },
 };
-export const _Adapter = {
-  async 'render - default props'() {
-    const adapter = createComponentAdapter((e) => e);
-    const { props } = adapter.render((p: { a: number }) => '', { a: 1 });
+
+/** Bind component with reactive system */
+const mark = <T extends Component>(
+  comp: T,
+  reactive: <T extends LooseObject>(obj: T) => T,
+) => modify(comp, { [ReactiveSymbol]: reactive });
+export const _Component = {
+  async 'instantiate - default props'() {
+    const { props } = instantiateComponent((_: { a: number }) => '', { a: 1 });
     expect(props, { a: 1 }, 1);
   },
-  async 'render - normalize node'() {
-    const adapter = createComponentAdapter((e) => e);
-
+  async 'instantiate - normalize node'() {
     // string
     {
-      const { nodes } = adapter.render((p: {}) => 'text', {});
+      const { nodes } = instantiateComponent((_: {}) => 'text', {});
       expect(nodes, ['text'], 1);
     }
     {
-      const { nodes } = adapter.render((p: {}) => ['text'], {});
+      const { nodes } = instantiateComponent((_: {}) => ['text'], {});
       expect(nodes, ['text'], 1);
     }
 
     // element
     {
       const node = div();
-      const { nodes } = adapter.render((p: {}) => node, {});
+      const { nodes } = instantiateComponent((_: {}) => node, {});
       expect(nodes.length, 1);
       expect(nodes[0], node);
     }
     {
       const node1 = div();
       const node2 = div();
-      const { nodes } = adapter.render((p: {}) => [node1, node2], {});
+      const { nodes } = instantiateComponent((_: {}) => [node1, node2], {});
       expect(nodes.length, 2);
       expect(nodes[0], node1);
       expect(nodes[1], node2);
@@ -331,8 +336,8 @@ export const _Adapter = {
     // hybrid
     {
       const node = div();
-      const { nodes } = adapter.render(
-        (p: {}) => ({ node: [node, 'text'], data: () => ({}) }),
+      const { nodes } = instantiateComponent(
+        (_: {}) => ({ node: [node, 'text'], data: () => ({}) }),
         {},
       );
       expect(nodes.length, 2);
@@ -340,126 +345,51 @@ export const _Adapter = {
       expect(nodes[1], 'text');
     }
   },
-  async 'mark - repeat mark'() {
-    let props: { count: number };
-    const Comp = (p: typeof props) => {
-      props = p;
-      return '';
-    };
-    const adapter = createComponentAdapter((e) => e);
-    expect(
-      adapter.render(adapter.mark(Comp), {
-        count: 0,
-      }).props.count,
-      props!.count,
-    );
-    expect(
-      adapter.render(adapter.mark(adapter.mark(Comp)), {
-        count: 1,
-      }).props.count,
-      props!.count,
-    );
-    expect(
-      adapter.render(adapter.mark(adapter.mark(adapter.mark(Comp))), {
-        count: 2,
-      }).props.count,
-      props!.count,
-    );
-  },
-  async 'mark - reactive applied once'() {
-    let calls = 0;
-    const adapter = createComponentAdapter((obj) => {
-      calls++;
-      return obj;
-    });
-    {
-      const Comp = (_: {}) => '';
-      adapter.render(Comp, {});
-      expect(calls, 1);
-    }
-    {
-      const Comp = adapter.mark((_: {}) => '');
-      adapter.render(Comp, {});
-      expect(calls, 2);
-    }
-  },
-  async 'mark - cross adapter render'() {
-    let a_calls = 0;
-    let b_calls = 0;
-    const adapterA = createComponentAdapter((obj) => {
-      a_calls++;
-      return obj;
-    });
-    const adapterB = createComponentAdapter((obj) => {
-      b_calls++;
-      return obj;
-    });
-
-    // marked with A, rendered by A
-    {
-      const Comp = adapterA.mark((_: {}) => '');
-      adapterA.render(Comp, {});
-      expect(a_calls, 1);
-      expect(b_calls, 0);
-    }
-    // marked with A, rendered by B -> uses A's reactive fn
-    {
-      const Comp = adapterA.mark((_: {}) => '');
-      adapterB.render(Comp, {});
-      expect(a_calls, 2);
-      expect(b_calls, 0);
-    }
-    // unmarked, rendered by B -> uses B's reactive fn
-    {
-      adapterB.render((_: {}) => '', {});
-      expect(a_calls, 2);
-      expect(b_calls, 1);
-    }
-  },
-  async 'mark - cross framework nesting'() {
-    const { shallowReactive, effect } = await import(
-      //@ts-expect-error external module
-      'https://esm.sh/@vue/reactivity@3.5.25?exports=shallowReactive,effect'
-    );
+  async 'cross framework nesting'() {
+    // Solid component
     const { createStore, createEffect } = await import(
       //@ts-expect-error external module
       'https://esm.sh/@solidjs/signals@0.13.13?exports=createStore,createEffect'
     );
-    const vueAdapter = createComponentAdapter(shallowReactive);
-    const solidAdapter = createComponentAdapter((obj) => {
-      const [state, setState] = createStore(obj);
-      return new Proxy(state, {
-        set: (target, prop, value) => (
-          setState(() => ({ [prop]: value })),
-          true
-        ),
-      });
-    });
-
-    const vueNode = div();
     const solidNode = div();
+    const SolidChild = mark(
+      (p: { value: number }) => {
+        createEffect(
+          () => p.value,
+          (val: number) => {
+            solidNode.textContent = '' + val;
+          },
+        );
+        return solidNode;
+      },
+      (obj: LooseObject) => {
+        const [state, setState] = createStore(obj);
+        return new Proxy(state, {
+          set: (target, prop, value) => (
+            setState(() => ({ [prop]: value })),
+            true
+          ),
+        });
+      },
+    );
 
-    const SolidChild = solidAdapter.mark((p: { value: number }) => {
-      createEffect(
-        () => p.value,
-        (val: number) => {
-          solidNode.textContent = '' + val;
-        },
-      );
-      return solidNode;
-    });
-
-    // vue component nests a solid component with a fresh object
-    const VueParent = vueAdapter.mark((p: { value: number; label: string }) => {
-      const { props: p2, nodes } = solidAdapter.render(SolidChild, {
+    // Vue component nests a solid component with a fresh object
+    const { shallowReactive, effect } = await import(
+      //@ts-expect-error external module
+      'https://esm.sh/@vue/reactivity@3.5.25?exports=shallowReactive,effect'
+    );
+    const vueNode = div();
+    const VueParent = mark((p: { value: number; label: string }) => {
+      const { props: p2, nodes } = instantiateComponent(SolidChild, {
         value: p.value,
       });
       effect(() => (vueNode.textContent = p.label));
       effect(() => (p2.value = p.value));
       return [vueNode, solidNode];
-    });
+    }, shallowReactive);
 
-    const { props } = vueAdapter.render(VueParent, { value: 1, label: 'a' });
+    // instantiate Vue component
+    const { props } = instantiateComponent(VueParent, { value: 1, label: 'a' });
     await 0;
     expect(vueNode.textContent, 'a');
     expect(solidNode.textContent, '1');
@@ -475,13 +405,13 @@ export const _Adapter = {
   // integrate with reactivity libs
   async 'with vanjs-ext'() {
     const node = div();
-    const { props } = createComponentAdapter(reactive).render(
-      (p: { text: string }) => {
+    const { props } = instantiateComponent(
+      vanjs_mark((p: { text: string }) => {
         van.derive(() => {
           node.textContent = p.text;
         });
         return node;
-      },
+      }),
       { text: 'hello' },
     );
     expect(node.textContent, 'hello');
@@ -496,13 +426,13 @@ export const _Adapter = {
       'https://esm.sh/@vue/reactivity@3.5.25?exports=shallowReactive,effect'
     );
     const node = div();
-    const { props } = createComponentAdapter(shallowReactive).render(
-      (p: { text: string }) => {
+    const { props } = instantiateComponent(
+      mark((p: { text: string }) => {
         effect(() => {
           node.textContent = p.text;
         });
         return node;
-      },
+      }, shallowReactive),
       { text: 'hello' },
     );
     expect(node.textContent, 'hello');
@@ -517,24 +447,27 @@ export const _Adapter = {
       'https://esm.sh/@solidjs/signals@0.13.13?exports=createStore,createEffect'
     );
     const node = div();
-    const { props } = createComponentAdapter((obj) => {
-      const [state, setState] = createStore(obj);
-      return new Proxy(state, {
-        set: (target, prop, value) => (
-          setState(() => ({ [prop]: value })),
-          true
-        ),
-      });
-    }).render(
-      (p: { text: string }) => {
-        createEffect(
-          () => p.text,
-          (val: string) => {
-            node.textContent = val;
-          },
-        );
-        return node;
-      },
+    const { props } = instantiateComponent(
+      mark(
+        (p: { text: string }) => {
+          createEffect(
+            () => p.text,
+            (val: string) => {
+              node.textContent = val;
+            },
+          );
+          return node;
+        },
+        (obj) => {
+          const [state, setState] = createStore(obj);
+          return new Proxy(state, {
+            set: (target, prop, value) => (
+              setState(() => ({ [prop]: value })),
+              true
+            ),
+          });
+        },
+      ),
       { text: 'hello' },
     );
     await 0;
@@ -550,25 +483,26 @@ export const _Adapter = {
       'https://esm.sh/@preact/signals-core@1.12.1?exports=signal,effect'
     );
     const node = div();
-    const { props } = createComponentAdapter(
-      (obj) =>
-        new Proxy(
-          map(obj, (value) => signal(value)),
-          {
-            get: (target, prop) => target[prop as string].value,
-            set: (target, prop, value) => {
-              target[prop as string].value = value;
-              return true;
+    const { props } = instantiateComponent(
+      mark(
+        (p: { text: string }) => {
+          effect(() => {
+            node.textContent = p.text;
+          });
+          return node;
+        },
+        (obj) =>
+          new Proxy(
+            map(obj, (value) => signal(value)),
+            {
+              get: (target, prop) => target[prop as string].value,
+              set: (target, prop, value) => {
+                target[prop as string].value = value;
+                return true;
+              },
             },
-          },
-        ),
-    ).render(
-      (p: { text: string }) => {
-        effect(() => {
-          node.textContent = p.text;
-        });
-        return node;
-      },
+          ),
+      ),
       { text: 'hello' },
     );
     expect(node.textContent, 'hello');
@@ -583,13 +517,13 @@ export const _Adapter = {
       'https://esm.sh/mobx@6.15.0?exports=observable,autorun'
     );
     const node = div();
-    const { props } = createComponentAdapter(observable).render(
-      (p: { text: string }) => {
+    const { props } = instantiateComponent(
+      mark((p: { text: string }) => {
         autorun(() => {
           node.textContent = p.text;
         });
         return node;
-      },
+      }, observable),
       { text: 'hello' },
     );
     expect(node.textContent, 'hello');
@@ -604,13 +538,13 @@ export const _Adapter = {
       'https://esm.sh/valtio@2.2.0/vanilla?exports=proxy,subscribe'
     );
     const node = div();
-    const { props } = createComponentAdapter(proxy).render(
-      (p: { text: string }) => {
+    const { props } = instantiateComponent(
+      mark((p: { text: string }) => {
         const update = () => (node.textContent = p.text);
         subscribe(p, update);
         update();
         return node;
-      },
+      }, proxy),
       { text: 'hello' },
     );
     expect(node.textContent, 'hello');
@@ -625,25 +559,26 @@ export const _Adapter = {
       'https://esm.sh/nanostores@0.9.5?exports=map'
     );
     const node = div();
-    const { props } = createComponentAdapter(
-      (obj) =>
-        new Proxy(map(obj), {
-          get: (target, prop) =>
-            prop === 'subscribe'
-              ? target.subscribe.bind(target)
-              : target.get()[prop],
-          set: (target, prop, value) => {
-            target.setKey(prop, value);
-            return true;
-          },
-        }),
-    ).render(
-      //eslint-disable-next-line @typescript-eslint/no-explicit-any -- Required for test
-      (p: any) => {
+    const { props } = instantiateComponent(
+      mark(
         //eslint-disable-next-line @typescript-eslint/no-explicit-any -- Required for test
-        p.subscribe((v: any) => (node.textContent = v.text));
-        return node;
-      },
+        (p: any) => {
+          //eslint-disable-next-line @typescript-eslint/no-explicit-any -- Required for test
+          p.subscribe((v: any) => (node.textContent = v.text));
+          return node;
+        },
+        (obj) =>
+          new Proxy(map(obj), {
+            get: (target, prop) =>
+              prop === 'subscribe'
+                ? target.subscribe.bind(target)
+                : target.get()[prop],
+            set: (target, prop, value) => {
+              target.setKey(prop, value);
+              return true;
+            },
+          }),
+      ),
       { text: 'hello' },
     );
     expect(node.textContent, 'hello');
@@ -882,6 +817,8 @@ const __typecheck__ = {
       obj: { a: 1, b: '2', c: false },
     } as const;
     const __data_type__: typeof props = await scene.show(props);
+    const d = generic(comp);
+    const dd = d(props);
   },
   async forbidden_data() {
     using _ = DefaultScene(

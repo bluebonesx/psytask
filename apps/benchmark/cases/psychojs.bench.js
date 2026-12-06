@@ -72,7 +72,7 @@ export default async (ctx) => {
         st = clock.getTime();
         stim.setText(text);
         stim.draw();
-        ctx.onDraw();
+        ctx.onSceneStart();
         return util.Scheduler.Event.NEXT;
       });
       app.schedule(() =>

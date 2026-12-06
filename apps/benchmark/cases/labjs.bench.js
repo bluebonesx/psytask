@@ -26,7 +26,7 @@ export default async (ctx) => {
       return new app.html.Screen({
         content: param.text,
         timeout: ctx.config.duration,
-      }).once('run', ctx.onDraw);
+      }).once('run', ctx.onSceneStart);
     },
   });
   flow.run();

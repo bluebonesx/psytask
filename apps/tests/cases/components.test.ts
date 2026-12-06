@@ -1,18 +1,20 @@
 import {
-  adapter,
   Grating,
   ImageStim,
   Loader,
+  mark,
   PhysicalWidthDetector,
   useDevicePixelRatio,
+  useEventListener,
   useFetch,
-  useWindowPhysicalPix,
+  useSceneData,
   ViewDistanceDetector,
   VirtualChinrest,
 } from '@psytask/components';
 import {
   createApp,
   generic,
+  instantiateComponent,
   Scene,
   type Component,
   type MaybeGenericComponent,
@@ -33,10 +35,10 @@ import {
 
 const { div } = van.tags;
 
-export const Adapter = {
-  async 'adapter - shallow reactive'() {
-    const { props } = adapter.render(
-      (props: { a: number; b: { c: number } }) => '',
+export const Reactive = {
+  async 'shallow reactive'() {
+    const { props } = instantiateComponent(
+      mark((_: { a: number; b: { c: number } }) => ''),
       { a: 1, b: { c: 2 } },
     );
 
@@ -71,8 +73,11 @@ export const Adapter = {
     expect(runCount, 3);
     expect(b_c_val, 4);
   },
-  async 'adapter - get optional key (no default)'() {
-    const { props } = adapter.render((p: { optional?: string }) => '', {});
+  async 'get optional key (no default)'() {
+    const { props } = instantiateComponent(
+      mark((_: { optional?: string }) => ''),
+      {},
+    );
 
     let runCount = 0;
     let val;
@@ -89,10 +94,13 @@ export const Adapter = {
     expect(runCount, 2);
     expect(val, 'hello');
   },
-  async 'adapter - get optional key (default undefined)'() {
-    const { props } = adapter.render((p: { optional?: string }) => '', {
-      optional: void 0,
-    });
+  async 'get optional key (default undefined)'() {
+    const { props } = instantiateComponent(
+      mark((_: { optional?: string }) => ''),
+      {
+        optional: void 0,
+      },
+    );
 
     let runCount = 0;
     let val;
@@ -109,13 +117,13 @@ export const Adapter = {
     expect(runCount, 2);
     expect(val, 'hello');
   },
-  async 'adapter - reactive props after mark'() {
+  async 'reactive props after mark'() {
     using app = await createApp();
 
     // optional prop
     {
       using s = app.scene(
-        adapter.mark((props: { text?: string }) => div(() => props.text ?? '')),
+        mark((props: { text?: string }) => div(() => props.text ?? '')),
         { defaultProps: {}, duration: 0 },
       );
       expect(s.root.textContent, '');
@@ -128,7 +136,7 @@ export const Adapter = {
     // default props is undefined
     {
       using s = app.scene(
-        adapter.mark((props: { text?: string }) => div(() => props.text ?? '')),
+        mark((props: { text?: string }) => div(() => props.text ?? '')),
         { defaultProps: { text: void 0 }, duration: 0 },
       );
       expect(s.root.textContent, '');
@@ -144,18 +152,11 @@ export const Hooks = {
     let runCount = 0;
     using ctrl = mock_changeDPR();
 
-    using app = await createApp();
-    using s = app.scene(
-      (p: {}) => {
-        const dpr = useDevicePixelRatio();
-        van.derive(() => {
-          runCount++;
-          expect(dpr.val, devicePixelRatio);
-        });
-        return '';
-      },
-      { defaultProps: {} },
-    );
+    const dpr = useDevicePixelRatio();
+    van.derive(() => {
+      runCount++;
+      expect(dpr.val, devicePixelRatio);
+    });
     expect(runCount, 1);
 
     // change
@@ -169,34 +170,62 @@ export const Hooks = {
     expect(devicePixelRatio, 1.5);
     expect(runCount, 3);
   },
-  async useWindowPhysicalPix() {
+  async useEventListener() {
     let runCount = 0;
-    using ctrl = mock_changeDPR();
 
     using app = await createApp();
     using s = app.scene(
-      (p: {}) => {
-        const dpr = useDevicePixelRatio();
-        const pix = useWindowPhysicalPix(dpr);
-        van.derive(() => {
-          runCount++;
-          expect(pix.width, innerWidth * devicePixelRatio);
-          expect(pix.height, innerHeight * devicePixelRatio);
-        });
+      (_: {}) => {
+        useEventListener(document, 'keydown', () => runCount++);
         return '';
       },
-      { defaultProps: {} },
+      { defaultProps: {}, duration: 100 },
     );
+
+    mock_event(document, 'keydown');
+    await s.show();
+    expect(runCount, 0);
+
+    const p = s.show();
+    mock_event(document, 'keydown');
+    await p;
     expect(runCount, 1);
 
-    // change
-    ctrl.change(2);
-    await 0;
-    expect(runCount, 2);
+    mock_event(document, 'keydown');
+    await s.show();
+    expect(runCount, 1);
+  },
+  async useSceneData() {
+    let runCount = 0;
 
-    ctrl.change(1.5);
-    await 0;
-    expect(runCount, 3);
+    using app = await createApp();
+    using s = app.scene(
+      (_: {}) => {
+        const data = useSceneData(() => ({ runCount: 0, list: [0] }));
+        useEventListener(document, 'click', () => {
+          runCount++;
+          data.set({ runCount });
+          data.get().list.push(runCount);
+        });
+        return { node: '', data: data.get };
+      },
+      { defaultProps: {}, duration: 100 },
+    );
+
+    {
+      const p = s.show();
+      mock_event(document, 'click');
+      const data = await p;
+      expect(data.runCount, 1);
+      expect(data.list, [0, 1], 1);
+    }
+    {
+      const p = s.show();
+      mock_event(document, 'click');
+      const data = await p;
+      expect(data.runCount, 2);
+      expect(data.list, [0, 2], 1);
+    }
   },
   async 'useFetch - basic usage'() {
     using _ = mock_httpbin();
@@ -1134,5 +1163,10 @@ const __typecheck__ = {
       const { blobs } = await scene.show({ urls: { a: '', b: '' } as const });
       const _: Equal<typeof blobs & {}, Readonly<{ a: Blob; b: Blob }>> = true;
     }
+  },
+  useEventListener() {
+    useEventListener(div(), 'keydown', (e) => {
+      const _: Equal<typeof e, KeyboardEvent> = true;
+    });
   },
 };

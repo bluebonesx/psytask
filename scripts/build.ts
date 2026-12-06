@@ -72,10 +72,8 @@ const generateHtml = ({
 const resolveProjectConfig = async (proj: Project): Promise<BuildConfig[]> => {
   const isPkg = proj.root === 'packages';
   const sharedImportmap = {
-    'vanjs-core':
-      'https://cdn.jsdelivr.net/npm/vanjs-core@1.6.0/src/van.min.js',
-    'vanjs-ext':
-      'https://cdn.jsdelivr.net/npm/vanjs-ext@0.6.3/src/van-x.min.js',
+    'vanjs-core': 'https://cdn.jsdelivr.net/npm/vanjs-core@1.6/src/van.min.js',
+    'vanjs-ext': 'https://cdn.jsdelivr.net/npm/vanjs-ext@0.6/src/van-x.min.js',
     psytask: '../public/psytask/index.min.js?v=' + Date.now(),
     '@psytask/core': '../public/core/index.min.js?v=' + Date.now(),
     '@psytask/components': '../public/components/index.min.js?v=' + Date.now(),

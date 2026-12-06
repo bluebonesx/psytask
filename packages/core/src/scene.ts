@@ -2,6 +2,7 @@ import type { LooseObject, Merge } from 'shared/types';
 import { array_normalize, ERR } from 'shared/utils';
 import { EventEmitter } from './event-emitter';
 
+const rAF = requestAnimationFrame;
 // #region timer
 /**
  * - `undefined`: waiting for launching
@@ -9,15 +10,17 @@ import { EventEmitter } from './event-emitter';
  * - Other number: current frame time
  */
 let currentFrameTime: DOMHighResTimeStamp;
-const setCurrentFrameTime = (time: DOMHighResTimeStamp) => (
-  (currentFrameTime = time),
-  setTimeout(() => (currentFrameTime = 0)), // reset after render pipeline
-  requestAnimationFrame(setCurrentFrameTime)
-);
+const setCurrentFrameTime = (time: DOMHighResTimeStamp) => {
+  currentFrameTime = time;
+  setTimeout(() => (currentFrameTime = 0)); // reset after render pipeline
+  rAF(setCurrentFrameTime);
+};
 /**
- * Create {@link requestAnimationFrame rAF} timer
+ * Create {@link requestAnimationFrame} timer
  *
- * @example Basic usage
+ * @example
+ *
+ * Basic usage
  *
  * ```ts
  * // n_frames
@@ -39,7 +42,7 @@ export const createTimer = (
     start_time: DOMHighResTimeStamp,
   ) => boolean,
 ) => {
-  // NOTE: launch global rAF listener, only once
+  // launch global rAF listener, only once
   currentFrameTime ?? setCurrentFrameTime(0);
 
   return (on_frame?: (time: DOMHighResTimeStamp) => void) => {
@@ -47,7 +50,7 @@ export const createTimer = (
       const is_stoped = should_stop(t, (start_time ??= t));
       if (is_stoped) stop();
       else {
-        handle = requestAnimationFrame(frame);
+        handle = rAF(frame);
         on_frame?.(t);
       }
     };
@@ -56,16 +59,16 @@ export const createTimer = (
       stop = () => {
         cancelAnimationFrame(handle);
         resolve(
-          // NOTE: start_time is undefined when `stop` is called before `frame`
+          // start_time is undefined when `stop` is called before `frame`
           start_time ?? currentFrameTime,
         );
       };
     });
 
-    // NOTE: launch local rAF listener before stop function init
+    // launch local rAF listener before stop function init
     if (currentFrameTime)
       frame(currentFrameTime); // if called in frame, current frame time is the first
-    else handle = requestAnimationFrame(frame);
+    else handle = rAF(frame);
 
     return { promise, stop: stop! };
   };
@@ -79,6 +82,7 @@ export type Timer = ReturnType<typeof createTimer>;
 // #endregion
 
 // #region component
+// type tools
 export type NodeLike = string | Node;
 type BuiltinData = {
   /** First frame timestamp */
@@ -87,10 +91,28 @@ type BuiltinData = {
   duration: number;
 };
 type ForbiddenData = { [K in keyof BuiltinData]?: never };
+
 /**
- * Only called once when the scene is created.
+ * @example
  *
- * @param props - The reactive props to control the scene display
+ * Bind component with Vue reactive system
+ *
+ * ```ts
+ * import { shallowReactive } from '@vue/reactivity';
+ *
+ * const comp = (props: {}) => '';
+ * comp[ReactiveSymbol] = shallowReactive;
+ * ```
+ */
+export const ReactiveSymbol = Symbol();
+type ComponentFlags = {
+  [ReactiveSymbol]?: <T extends LooseObject>(obj: T) => T;
+};
+
+/**
+ * Only called once when creating scene.
+ *
+ * @param props - Component parameters
  * @see {@link Scene}
  */
 export type Component<
@@ -108,9 +130,10 @@ export type Component<
         data: () => D;
       };
 };
+
 type GenericComponent<P extends LooseObject, D extends LooseObject> = (
   patchProps?: Partial<P>,
-  /** NOTE: only for type hint */
+  /** Only for type hint */
   __rawProps?: P,
 ) => Promise<Merge<D, BuiltinData>>;
 /**
@@ -142,10 +165,8 @@ export type MaybeGenericComponent<
   P extends LooseObject = any,
   D extends LooseObject = LooseObject & ForbiddenData,
 > = Component<P, D> | GenericComponent<P, D>;
-// #endregion
 
-// #region context
-const sceneStack: Scene<MaybeGenericComponent>[] = [];
+const sceneStack: Scene<MaybeGenericComponent>[] = []; // allow scene nesting
 /**
  * @example
  *
@@ -173,21 +194,25 @@ export const getCurrentScene = () =>
   sceneStack[sceneStack.length - 1] ?? ERR('Not found current scene');
 // #endregion
 
-// #region adapter
-const ReactiveFn = Symbol();
-type ComponentFlags = {
-  [ReactiveFn]?: <T extends LooseObject>(obj: T) => T;
-};
-export type ComponentAdapter = {
-  /** Mark a component with reactive function */
-  mark: <T extends Component>(component: T & ComponentFlags) => T;
-  /** Call a component with default props and provided scene */
-  render: <T extends Component>(
-    component: T & ComponentFlags,
-    defaultProps: Parameters<T>[0],
-    /** If not provided, use current scene */
-    ctx?: Scene<Component>,
-  ) => {
+export const instantiateComponent = <T extends Component>(
+  component: T & ComponentFlags,
+  defaultProps: Parameters<T>[0],
+  currentScene?: Scene<Component>,
+) => {
+  const reactive = component[ReactiveSymbol];
+  const props = reactive ? reactive(defaultProps) : { ...defaultProps };
+
+  if (currentScene) sceneStack.push(currentScene);
+  const instanceOrNode = component(props);
+  if (currentScene) sceneStack.pop();
+
+  let data: (() => LooseObject) | undefined;
+  const nodes = array_normalize(
+    typeof instanceOrNode !== 'string' && 'node' in instanceOrNode
+      ? ((data = instanceOrNode.data), instanceOrNode.node)
+      : instanceOrNode,
+  );
+  return { props, nodes, data } as {
     props: Parameters<T>[0];
   } & (ReturnType<T> extends infer R
     ? R extends { node: infer N; data: infer D }
@@ -195,54 +220,11 @@ export type ComponentAdapter = {
       : { nodes: R extends NodeLike ? [R] : R; data: undefined }
     : never);
 };
-/**
- * Adapte third-part reactive systems
- *
- * @example
- *
- * With Vue
- *
- * ```ts
- * import { shallowReactive, effect } from '@vue/reactivity';
- * const adapter = createComponentAdapter(shallowReactive);
- * const VueComponent = (props: { text: string }) => {
- *   const node = document.createElement('div');
- *   effect(() => (node.textContent = props.text));
- *   return node;
- * };
- * const Component = adapter.mark(VueComponent);
- * ```
- */
-export const createComponentAdapter = (
-  reactive: <T extends LooseObject>(obj: T) => T,
-): ComponentAdapter => ({
-  mark(component) {
-    component[ReactiveFn] = reactive;
-    return component;
-  },
-  render(component, defaultProps, ctx) {
-    const rprops = (component[ReactiveFn] ?? reactive)(defaultProps);
-
-    ctx && sceneStack.push(ctx);
-    const instanceOrNode = component(rprops);
-    ctx && sceneStack.pop();
-
-    let data: (() => LooseObject) | undefined;
-    const nodes = array_normalize(
-      typeof instanceOrNode !== 'string' && 'node' in instanceOrNode
-        ? ((data = instanceOrNode.data), instanceOrNode.node)
-        : instanceOrNode,
-    );
-    return { props: rprops, nodes, data } as ReturnType<
-      ComponentAdapter['render']
-    >;
-  },
-});
 // #endregion
 
 // #region event system
 /**
- * Lifecycle hooks.
+ * Lifecycle
  *
  * | name  | trigger timing                        |
  * | ----- | ------------------------------------- |
@@ -264,17 +246,17 @@ export type SceneOptions<T extends MaybeGenericComponent> = {
   /** Default props */
   defaultProps: T extends Component<infer P, infer _>
     ? P
-    : Parameters<T>[1] & {}; // NOTE: extract GenericComponent's raw props type';
+    : Parameters<T>[1] & {}; // extract GenericComponent's raw props type
   /** Control show timing */
   timer: Timer;
-  /** Component adapter */
-  adapter: ComponentAdapter;
 };
 export class Scene<
   T extends MaybeGenericComponent,
 > extends EventEmitter<SceneEventMap> {
   readonly root: HTMLDivElement;
-  readonly props: LooseObject;
+  readonly props: T extends Component<infer P, infer _>
+    ? P
+    : Parameters<T>[1] & {};
   readonly data: T extends MaybeGenericComponent<infer _, infer D>
     ? () => D
     : undefined;
@@ -305,29 +287,29 @@ export class Scene<
     public readonly options: SceneOptions<T>,
   ) {
     super();
-    const { root, adapter, defaultProps } = options;
-    (this.root = root).tabIndex = -1; // support keyboard events
+    const { root, defaultProps } = options;
+    root.tabIndex = -1; // support keyboard events
     root.style.scale = '0';
+    this.root = root;
 
-    const { props, nodes, data } = adapter.render(
+    const { props, nodes, data } = instantiateComponent(
       //@ts-expect-error impl generic component
       component,
-      { ...defaultProps },
+      defaultProps,
       this.on('dispose', () => root.remove()),
     );
+    root.append(...nodes);
+
     this.props = props;
     //@ts-expect-error impl generic component
     this.data = data;
-    root.append(...nodes);
   }
   /**
    * If called in frame, close in current frame (as microtask), else in next
    * frame
    */
   close() {
-    (currentFrameTime ? queueMicrotask : requestAnimationFrame)(() =>
-      this.#timer_result?.stop(),
-    );
+    (currentFrameTime ? queueMicrotask : rAF)(() => this.#timer_result?.stop());
   }
   async #show(patchProps?: Partial<LooseObject>) {
     const { root, defaultProps, timer } = this.options;

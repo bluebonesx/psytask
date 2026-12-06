@@ -37,7 +37,7 @@ export default async (ctx) => {
           stimulus: app.timelineVariable('text'),
           choices: 'NO_KEYS',
           trial_duration: ctx.config.duration,
-          on_start: ctx.onDraw,
+          on_start: ctx.onSceneStart,
         },
       ],
     },

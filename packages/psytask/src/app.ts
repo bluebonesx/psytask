@@ -1,6 +1,5 @@
 /// <reference types='shared/env' />
 import {
-  createComponentAdapter,
   createTimer,
   EventEmitter,
   Scene,
@@ -42,7 +41,6 @@ const prefix2type = {
   key: 'keydown',
   mouse: 'mousedown',
 } satisfies Record<string, keyof HTMLElementEventMap>;
-const defaultAdapter = createComponentAdapter((e) => e);
 
 export class App<
   T extends { frame_ms: number } = { frame_ms: number },
@@ -112,7 +110,6 @@ export class App<
    * };
    *
    * using scene = app.scene(Component, {
-   *   adapter: createComponentAdapter((e) => e),
    *   defaultProps: { text: 'default text' }, // default props is required
    *   close_on: 'click',
    *   duration: 100,
@@ -139,7 +136,6 @@ export class App<
     root.oncontextmenu = (e) => e.preventDefault();
 
     const default_opts = {
-      adapter: defaultAdapter,
       timer: createTimer(
         (ct, st) =>
           opts.duration != null &&

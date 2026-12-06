@@ -4,7 +4,6 @@ import type { LooseObject } from 'shared/types';
 import { loadCss } from 'shared/utils';
 import {
   $,
-  DefaultAdapter,
   expect,
   expect_includes,
   mock_event,
@@ -59,7 +58,6 @@ export const Compatibility = {
     using warnParams = spy_functionCall(console, 'warn', () => void 0);
     using app = await createApp();
     using s = app.scene(jsPsychStim, {
-      adapter: DefaultAdapter,
       defaultProps: {
         type: EmptyPlugin((mock_jsPsych) => {
           expect(mock_jsPsych.unsupportedFeature, void 0); // missing
@@ -68,14 +66,13 @@ export const Compatibility = {
         }),
       },
     });
+    expect(warnParams.length, 0);
+    await s.show(); // create / mount DOM on show
     expect(warnParams.length, 2);
-    await s.show();
-    expect(warnParams.length, 2); // no change
   },
   async 'set post_trial_gap'() {
     using app = await createApp();
     using s = app.scene(jsPsychStim, {
-      adapter: DefaultAdapter,
       defaultProps: {
         type: EmptyPlugin(),
         post_trial_gap: 500,
@@ -92,16 +89,12 @@ export const Compatibility = {
   async 'set css_classes'() {
     using app = await createApp();
     using s = app.scene(jsPsychStim, {
-      adapter: DefaultAdapter,
       defaultProps: {
         type: EmptyPlugin(),
         css_classes: ['custom-class-1', 'custom-class-2'],
       },
     });
-    await nextFrame();
     const el = $(s.root, '#jspsych-content');
-    el.classList.remove('jspsych-content');
-    expect(el.className, 'custom-class-1 custom-class-2');
 
     await s.show({ css_classes: 'class-single' });
     el.classList.remove('jspsych-content');
@@ -118,7 +111,6 @@ export const Compatibility = {
   async 'lifecycle hooks'() {
     using app = await createApp();
     using s = app.scene(jsPsychStim, {
-      adapter: DefaultAdapter,
       defaultProps: {
         type: EmptyPlugin(),
         stimulus: 'Old Stimulus',
@@ -162,12 +154,42 @@ export const Compatibility = {
       },
     );
   },
+  async 'update props'() {
+    using app = await createApp();
+    using s = app.scene(jsPsychStim, {
+      defaultProps: {
+        type: class {
+          static info = { parameters: {} };
+          constructor(public mock_jsPsych: LooseObject) {}
+          async trial(
+            dom: HTMLElement,
+            trial: LooseObject,
+            on_load: () => void,
+          ) {
+            on_load();
+            const el = document.createElement('div');
+            el.id = 'target';
+            el.textContent = '' + trial.text;
+            dom.append(el);
+            return { ...trial };
+          }
+        },
+        text: 'old text',
+      },
+      duration: 1e2,
+    });
+    await s.show();
+    expect($(s.root, '#target').textContent, 'old text');
+    await s.show({ text: 'new text' });
+    expect($(s.root, '#target').textContent, 'new text');
+    await s.show();
+    expect($(s.root, '#target').textContent, 'old text');
+  },
 };
 export const Plugins = {
   async survey() {
     using app = await createApp();
     using s = app.scene(jsPsychStim, {
-      adapter: DefaultAdapter,
       defaultProps: {
         type: await plugins['survey'],
         survey_json: {
@@ -204,7 +226,6 @@ export const Plugins = {
   async 'html-keyboard-response'() {
     using app = await createApp();
     using s = app.scene(jsPsychStim, {
-      adapter: DefaultAdapter,
       defaultProps: {
         type: await plugins['html-keyboard-response'],
         stimulus: 'Press unknown key to continue.',
@@ -223,7 +244,6 @@ export const Plugins = {
   async 'html-button-response'() {
     using app = await createApp();
     using s = app.scene(jsPsychStim, {
-      adapter: DefaultAdapter,
       defaultProps: {
         type: await plugins['html-button-response'],
         stimulus: 'Click the button to continue.',

@@ -1,8 +1,7 @@
 /** @type {BenchmarkCase} */
 export default async (ctx) => {
   ctx.root.innerHTML = 'Loading js...';
-  const { createApp, getCurrentScene, createComponentAdapter } =
-    await import('psytask');
+  const { createApp, getCurrentScene } = await import('psytask');
   ctx.root.innerHTML = '';
 
   const app = await createApp({ root: ctx.root });
@@ -10,21 +9,19 @@ export default async (ctx) => {
     .scene(
       /** @param {{ text: string }} props */
       (props) => {
-        const ctx = getCurrentScene();
         const el = document.createElement('div');
         el.className = 'psytask-center';
-        ctx.on('show', () => {
+        getCurrentScene().on('show', () => {
           el.textContent = props.text;
         });
         return el;
       },
       {
-        adapter: createComponentAdapter((e) => e),
         defaultProps: { text: '' },
         duration: ctx.config.duration,
       },
     )
-    .on('show', ctx.onDraw);
+    .on('show', ctx.onSceneStart);
 
   for (let i = 0; i <= ctx.config.count; i++) {
     await scene.show({

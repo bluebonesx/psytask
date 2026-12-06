@@ -40,9 +40,9 @@ via CDN:
 <script type="importmap">
   {
     "imports": {
-      "psytask": "https://cdn.jsdelivr.net/npm/psytask@1/dist/index.min.js",
-      "@psytask/core": "https://cdn.jsdelivr.net/npm/@psytask/core@1/dist/index.min.js",
-      "@psytask/components": "https://cdn.jsdelivr.net/npm/@psytask/components@1/dist/index.min.js",
+      "psytask": "https://cdn.jsdelivr.net/npm/psytask@1.5",
+      "@psytask/core": "https://cdn.jsdelivr.net/npm/@psytask/core@1.4",
+      "@psytask/components": "https://cdn.jsdelivr.net/npm/@psytask/components@1.4",
       "vanjs-core": "https://cdn.jsdelivr.net/npm/vanjs-core@1.6",
       "vanjs-ext": "https://cdn.jsdelivr.net/npm/vanjs-ext@0.6"
     }
@@ -93,7 +93,7 @@ using scene = app.scene(
   {
     defaultProps: { type: Math.sin, size: 100, sf: 0.02 }, // show params
     duration: 1e3, // show 1000 ms
-    close_on: 'key: ', // close on space key
+    close_on: 'key:j', // close on J key
   },
 );
 ```
@@ -167,92 +167,6 @@ dc.final(); // file content
 dc.download(); // download file
 ```
 
-## Learn More
-
-### Component
-
-It a function
-that inputs **Props** and outputs an object includes **Node** and **Data Getter**:
-
-- **Props** means the show parameters that control the display of the scene.
-- **Node** is a string or element, or array, that is mounted to the scene root element.
-- **Data Getter** is used to get generated data.
-
-```js
-const Component = (props) => {
-  const ctx = getCurrentScene();
-  return { node: '', data: () => ({}) };
-};
-const Component = (props) => 'text node';
-const Component = (props) => document.createElement('div');
-const Component = (props) => ['text node', document.createElement('div')];
-```
-
-A comprehensive example:
-
-```js
-import { on, getCurrentScene } from 'psytask';
-
-const Component =
-  /** @param {{ text: string }} props */
-  (props) => {
-    /** @type {{ response_key: string; response_time: number }} */
-    let data;
-    const el = document.createElement('div');
-    const ctx = getCurrentScene();
-
-    // add DOM event listener
-    const cleanup = on(ctx.root, 'keydown', (e) => {
-      if (e.key !== 'f' || e.key !== 'j') return;
-      data = { response_key: e.key, response_time: e.timeStamp };
-      ctx.close(); // close on 'f' or 'j'
-    });
-
-    ctx
-      // reset data and update DOM
-      .on('show', () => {
-        data = { response_key: '', response_time: 0 };
-        el.textContent = props.text;
-      })
-      // remove DOM event listener
-      .on('dispose', cleanup);
-
-    // Return the element and data getter
-    return { node: el, data: () => data };
-  };
-```
-
-### Setup
-
-When you call `app.scene(Component, { adapter, defaultProps })`, it will use `adapter.render` to call `Component` with `defaultProps` once, then **Node** will be mounted to `this.root`.
-
-> [!NOTE]
-> The component will be called _only once_; the following DOM updates will be triggered by the **Props** update. See [reactivity](#reactivity).
-
-### Show
-
-When you call `await scene.show(patchProps)`, it will execute the following process:
-
-- Update props: merge patch props with default props to update current props, which will trigger [reactivity](#reactivity) update.
-- Listeners added by `this.on('show')` will be called.
-- Display and focus `this.root`, it will be displayed on the screen _in the next frame_.
-- Create a timer by `this.options.timer` and wait for it to stop.
-- Listeners added by `this.on('frame')` will be called when the timer is running.
-- Hide `this.root` when the timer is stopped, it will be hidden on the screen _in the next frame_.
-- Listeners added by `this.on('close')` will be called.
-- Merge the timer records and the data from **Data Getter**.
-
-```mermaid
-graph LR
-a[update props] --> l1[on show] --> b[display & focus DOM] --> d[wait timer] --> l2[on frame] --> d --> e[hide root] --> l3[on close] --> f[merge data]
-```
-
-### Reactivity
-
-Stay tuned...
-
-Better to see: [VanJS tutorial](https://vanjs.org/tutorial), [Vue reactivity](https://vuejs.org/guide/extras/reactivity-in-depth.html)
-
 ## [Benchmark](https://bluebonesx.github.io/psytask/benchmark/)
 
 The bundle size of PsyTask is 1/12 of labjs, 1/50 of jspsych, and 1/260 of psychojs.
@@ -287,7 +201,7 @@ Or using CDN:
   {
     "imports": {
       ...
-      "@psytask/jspsych": "https://cdn.jsdelivr.net/npm/@psytask/jspsych@1/dist/index.min.js",
+      "@psytask/jspsych": "https://cdn.jsdelivr.net/npm/@psytask/jspsych@1.2",
       "@jspsych/plugin-cloze": "https://cdn.jsdelivr.net/npm/@jspsych/plugin-cloze@2.2.0/+esm"
     }
   }

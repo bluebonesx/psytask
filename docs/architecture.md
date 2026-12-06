@@ -6,7 +6,7 @@ Bun monorepo (`bun.lock` workspaces; versions shared via root `workspaces.catalo
 
 ```
 packages/               publishable npm packages (Rollup build)
-  core/        @psytask/core        event emitter + Scene + Timer + adapter core (framework-agnostic)
+  core/        @psytask/core        event emitter + Scene + Timer + component instantiation (framework-agnostic)
   psytask/     psytask              umbrella: re-exports core + App/Collector/iterators/utils
   components/  @psytask/components  VanJS UI components + hooks (depends on psytask)
   jspsych/     @psytask/jspsych     jsPsych v8 plugin bridge (depends on @psytask/core)
@@ -31,12 +31,16 @@ scripts/                build.ts, dev.ts, e2e.ts, publish.ts, utils.ts (excluded
   Emits `'show' | 'frame' | 'close'` plus inherited `'dispose'`.
 - `createTimer(shouldStop)`: creates the rAF timer function `(on_frame?) => { promise, stop }` (see scene-model.md).
 - `Component` type: `(props: P) => NodeLike | NodeLike[] | { node, data() }`.
-- `createComponentAdapter(reactiveFn)`: wraps components with a reactive props
-  system. `mark` stamps the reactive fn onto the component via a `Symbol`
-  (idempotent; survives cross-adapter rendering); `render` calls the component
-  exactly once with `defaultProps`, wrapping the call with the `sceneStack`
-  (for `getCurrentScene`), and normalizes the return into
-  `{ props, nodes, data }`.
+- `instantiateComponent(component, defaultProps, scene?)`: calls the component
+  exactly once, wrapping `defaultProps` with the component's own reactive fn
+  (`component[ReactiveSymbol]`) or a plain copy when unmarked, wrapping the
+  call with the `sceneStack` (for `getCurrentScene`), and normalizing the
+  return into `{ props, nodes, data }`. `Scene` calls it during construction
+  instead of leaking an adapter through `SceneOptions`.
+- `ReactiveSymbol`: the exported symbol by which a component declares its
+  reactivity system (`comp[ReactiveSymbol] = shallowReactive`). Because it
+  travels **with the component** rather than with the renderer, nesting a
+  component from another framework needs no adapter argument.
 - `generic(f)`: runtime identity; only exists to give generic components
   (e.g. `Loader`) full type-inference for `scene.show()`.
 - `getCurrentScene()`: returns top of `sceneStack`; throws if called outside a
@@ -57,14 +61,21 @@ Re-exports everything from `@psytask/core`, plus:
   missing keys without writing to props), `detectFPS`.
 
 ### `packages/components` (`@psytask/components`) — VanJS-powered UI
-- `adapter`: shallow-reactive VanJS adapter. Props are a `Proxy` over
-  `reactive({})`: reads of **any** key lazily create the property (so
-  *missing* optional keys are still trackable), and written values that are
+- `mark(component)`: binds a component to the VanJS reactivity system by
+  stamping `component[ReactiveSymbol]`. Props become a shallow-reactive
+  `Proxy` over `reactive({})`: reads of **any** key lazily create the property
+  (so *missing* optional keys are still trackable), and written values that are
   objects are wrapped with `noreactive` (shallow only — nested objects are
-  deliberately NOT reactive).
-- hooks: `useDevicePixelRatio`, `useWindowPhysicalPix`, `useFetch`
-  (status `waiting/loading/success/failed` store, progress via
-  Content-Length, abort on failure of any sibling via `AbortController`).
+  deliberately NOT reactive). Unmarked components get plain props.
+- hooks:
+  - `useDevicePixelRatio`: module-level singleton + `matchMedia` listener,
+    shared by every scene.
+  - `useEventListener`: scene-scoped native listener, added on `show` and
+    removed on `close`.
+  - `useSceneData`: data object reset on `show` + partial setter, meant to be
+    returned as the data getter.
+  - `useFetch`: status `waiting/loading/success/failed` store, progress via
+    Content-Length, abort on failure of any sibling via `AbortController`.
 - components: `ImageStim` (canvas w/ ImageBitmap/ImageData or draw callback),
   `Grating` (per-pixel computed gabor/grating on a canvas, with orientation,
   phase, spatial frequency, color ramp, Gaussian-style mask),
@@ -82,9 +93,12 @@ fills plugin parameter defaults, calls `on_start`, instantiates the plugin with
 a mocked `jsPsych` (`finishTrial` + `pluginAPI` limited to `KeyboardListenerAPI`
 and `TimeoutAPI`, auto-bound; every other API is a Proxy that logs a warning),
 then `await plugin.trial(content, trial, on_load)`; `trial_data` is merged with
-`trial.data`, `on_finish` runs, `post_trial_gap` delays close. On each `show`,
-if props differ from the scene-creation defaults, the trial re-runs.
-Function-style (v7) plugins throw at runtime.
+`trial.data`, `on_finish` runs, `post_trial_gap` delays close. The DOM skeleton
+is built at scene creation, but the trial itself runs on **every** `show` (mock
+runtime, plugin defaults, `on_start`, `plugin.trial`), so the first `show` is
+what actually mounts plugin content. Props are `Partial<TrialType>`, so
+`defaultProps: {}` is legal and plugin defaults fill the rest. Function-style
+(v7) plugins throw at runtime.
 `internal:jspsych:*` imports are resolved at build time by the package's
 custom `build.config.ts` `resolve()`.
 
@@ -97,10 +111,12 @@ Clack-prompted scaffolder; copies `template/`, rewrites package.json
 Internal util code that is **inlined into every consumer at build time**
 (never external, never published): micro-utils (`ERR`, `mount`, `tags`
 (an HTML-tag factory Proxy), `css`-adjacent helpers, `IQR`, `mean`, ...), the
-`LooseObject`/`Merge`/`Equal` types, `hook.ts` (`useHash` for the play app),
-and `macro/index.ts` (a `glob()` Bun macro used by `play`/`benchmark` to list
-example/bench files at build time). Global type refinements for `Object.keys`,
-`String.split`, `Array.map` etc. live in `shared/env.d.ts`.
+`LooseObject`/`Merge`/`Equal` types, `EventInfer` (the typed
+`target`/`type`/`listener` signature shared by `on` and `useEventListener`),
+`hook.ts` (`useHash` for the play app), and `macro/index.ts` (a `glob()` Bun
+macro used by `play`/`benchmark` to list example/bench files at build time).
+Global type refinements for `Object.keys`, `String.split`, `Array.map` etc.
+live in `shared/env.d.ts`.
 
 ## Dependency graph
 
@@ -145,9 +161,12 @@ or as a peer of the host app).
 ## Dev server & E2E
 
 - `bun run dev` → `scripts/dev.ts`: Bun HTTP server on `:3000`, lazy builds with
-  fs watching per project, serves apps at `http://host:3000/psytask/<name>/` and
-  packages at `/psytask/public/<name>/`. Dev builds use sourcemaps + symlinks
-  and disable the css macro.
+  recursive fs watching per project, serves apps at
+  `http://host:3000/psytask/<name>/` and packages at
+  `/psytask/public/<name>/`. Route tails are wildcards
+  (`/psytask/:item/*`), so nested asset paths (e.g.
+  `play/examples/1.tutorial/foo.js`) resolve too. Dev builds use sourcemaps +
+  symlinks and disable the css macro.
 - `bun run e2e tests` → `scripts/e2e.ts`: Playwright; **must run after
   `bun run build`** (E2E serves `dist/` via a static server, see the CI action
   `.github/actions/e2e`). Prod runs chromium+firefox+webkit concurrently; dev
